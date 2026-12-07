@@ -7,6 +7,9 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ### Changed
 - **OpenAI in this fork:** Set `OPENAI_API_KEY` to enable embeddings, story grouping, topics, previous coverage, and briefings. Feed reading still works without a key.
 
+### Fixed
+- **OpenAI briefings:** Include the required JSON request in the input so OpenAI accepts story summaries, topic discovery, and Front Page generation.
+
 ## 2026-12-05: Release notes, Dark mode, and Passkey sign-in
 
 ### Added

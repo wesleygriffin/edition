@@ -36,7 +36,8 @@ type responsesResponse struct {
 // stripped before decoding. When out is nil, GenerateJSON only checks that the
 // payload is valid JSON.
 func (c *Client) GenerateJSON(ctx context.Context, model, instructions, input string, out any) error {
-	return c.generate(ctx, model, instructions+"\nReturn a JSON object.", input, map[string]any{"type": "json_object"}, out)
+	// Responses JSON mode checks the input messages for JSON, even when instructions specify the format.
+	return c.generate(ctx, model, instructions, "Return a JSON object.\n\n"+input, map[string]any{"type": "json_object"}, out)
 }
 
 func (c *Client) generate(ctx context.Context, model, instructions, input string, format map[string]any, out any) error {

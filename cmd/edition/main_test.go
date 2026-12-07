@@ -241,7 +241,7 @@ func newFakeOpenAI(t *testing.T) *httptest.Server {
 			}
 			payload = scores
 		case strings.Contains(request.Instructions, "sidebar topic feeds"):
-			plan, err := fakeTopicPlan(request.Input)
+			plan, err := fakeTopicPlan(strings.TrimPrefix(request.Input, "Return a JSON object.\n\n"))
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return

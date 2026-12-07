@@ -249,11 +249,11 @@ func TestResponsesFencedAndPlainJSON(t *testing.T) {
 			if req.Model != "gpt-6-luna" {
 				t.Fatalf("model = %q, want %q", req.Model, "gpt-6-luna")
 			}
-			if req.Instructions != instructions+"\nReturn a JSON object." {
+			if req.Instructions != instructions {
 				t.Fatalf("instructions = %q, want %q", req.Instructions, instructions)
 			}
-			if req.Input != input {
-				t.Fatalf("input = %q, want %q", req.Input, input)
+			if req.Input != "Return a JSON object.\n\n"+input {
+				t.Fatalf("JSON mode requires an explicit JSON instruction in input, got %q", req.Input)
 			}
 		})
 	}
