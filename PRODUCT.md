@@ -23,7 +23,7 @@ Turn noisy, overlapping RSS and Atom subscriptions into a calm daily Front Page 
 - **Built-in Read It Later:** Save public web URLs with optional notes from the web UI, a desktop bookmarklet, an iOS Share Sheet Shortcut, or Bearer token APIs, kept separate from the RSS firehose.
 - **Offline-first PWA:** Background Web Worker delta sync into IndexedDB makes desktop, tablet, mobile, and iPhone Duo reading fast and available offline, with configurable swipe gestures and no push notifications.
 - **Self-hosted Go + SQLite:** Single static binary and single SQLite file (`edition.db`) with FreshRSS and OPML 2.0 import, first-run account onboarding, WebAuthn passkeys, and RFC 8628 device-code login for CLI tools.
-- **Optional AI:** RSS reading and Read It Later need no API key. Generated Front Pages, briefings, topics, and Previous Coverage use a configured LunaRoute key.
+- **Optional AI:** RSS reading and Read It Later need no API key. Generated Front Pages, briefings, topics, and Previous Coverage use a configured OpenAI key.
 - **Explicitly not shipped:** Twitter/X and Threads link imports are not built and must not be promised.
 
 ## Evidence on hand

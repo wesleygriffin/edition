@@ -26,7 +26,7 @@ import (
 	"github.com/obra/edition/internal/db"
 	"github.com/obra/edition/internal/importer"
 	"github.com/obra/edition/internal/jobs"
-	"github.com/obra/edition/internal/lunaroute"
+	"github.com/obra/edition/internal/openai"
 	"github.com/obra/edition/internal/service"
 )
 
@@ -328,8 +328,8 @@ func runClusterEval(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "edition cluster-eval: --out is required")
 		return 2
 	}
-	if strings.TrimSpace(cfg.LunaRouteAPIKey) == "" {
-		fmt.Fprintln(stderr, "edition cluster-eval: LUNAROUTE_API_KEY is required")
+	if strings.TrimSpace(cfg.OpenAIAPIKey) == "" {
+		fmt.Fprintln(stderr, "edition cluster-eval: OPENAI_API_KEY is required")
 		return 1
 	}
 
@@ -341,7 +341,7 @@ func runClusterEval(args []string, stdout, stderr io.Writer) int {
 	}
 	defer d.Close()
 
-	client := lunaroute.NewClient(cfg.LunaRouteBaseURL, cfg.LunaRouteAPIKey, nil)
+	client := openai.NewClient(cfg.OpenAIBaseURL, cfg.OpenAIAPIKey, nil)
 	summary, err := clustering.RunClusterEval(ctx, d, client, client, client, clustering.EvalOptions{
 		Days:          *days,
 		EmbedModels:   splitCSV(*embedModels),
@@ -541,8 +541,8 @@ func runEmbedBackfill(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "edition embed-backfill: load config: %v\n", err)
 		return 1
 	}
-	if strings.TrimSpace(cfg.LunaRouteAPIKey) == "" {
-		fmt.Fprintln(stderr, "edition embed-backfill: LUNAROUTE_API_KEY is required")
+	if strings.TrimSpace(cfg.OpenAIAPIKey) == "" {
+		fmt.Fprintln(stderr, "edition embed-backfill: OPENAI_API_KEY is required")
 		return 1
 	}
 
@@ -556,7 +556,7 @@ func runEmbedBackfill(args []string, stdout, stderr io.Writer) int {
 	}
 	defer d.Close()
 
-	client := lunaroute.NewClient(cfg.LunaRouteBaseURL, cfg.LunaRouteAPIKey, nil)
+	client := openai.NewClient(cfg.OpenAIBaseURL, cfg.OpenAIAPIKey, nil)
 	embedder := clustering.NewArticleEmbedder(d, client, jobs.NewQueue(d), cfg.EmbedModel)
 
 	embedded := 0

@@ -3,17 +3,17 @@
 > Set up a private feed reader on loopback, verify database health and first-run auth readiness, and hand it back to the human to create their account and subscribe privately.
 
 - [Human setup tutorial](docs/setup.md): step-by-step installation, account onboarding, and first feed.
-- [Edition source](https://github.com/obra/edition): the reader, Compose file, and configuration reference.
+- [OpenAI fork source](https://github.com/wesleygriffin/edition/tree/openai): the reader, Compose file, and configuration reference.
 
 ## Agree on scope
 
 Use a fresh directory, an unused Compose project name and host port, and a local Docker daemon. Confirm permission to clone the repository, download build dependencies, build and run the container, and (if approved) contact public feed hosts. Do not modify an existing Edition instance, reuse its data volume, install system software, or open a LAN port, firewall rule, proxy, or tunnel without separate approval.
 
-Feed reading and saving links need no LunaRoute key. With AI enabled, Edition sends feed articles to the configured endpoint for briefings, topics, and Previous Coverage, and manually saved pages for embeddings. Charges may apply. Leave `LUNAROUTE_API_KEY` empty unless the human explicitly opts in. Let the human enter any password or API key privately; never invent, print, commit, retrieve, or overwrite their secrets. Never dump `.env`, the full resolved Compose configuration, or container environments.
+Feed reading and saving links need no OpenAI key. With AI enabled, Edition sends feed articles to the configured endpoint for briefings, topics, and Previous Coverage, and manually saved pages for embeddings. Charges may apply. Leave `OPENAI_API_KEY` empty unless the human explicitly opts in. Let the human enter any password or API key privately; never invent, print, commit, retrieve, or overwrite their secrets. Never dump `.env`, the full resolved Compose configuration, or container environments.
 
 ## Prepare a clean checkout
 
-Use a POSIX shell with Git, curl, jq, and Docker Compose. Run `docker context show`, `docker info --format '{{.ServerVersion}}'`, and `docker compose version`. Confirm the daemon is the intended local one. Start with no inherited `EDITION_*`, `LUNAROUTE_*`, or `COMPOSE_*` settings. The example below uses directory and project `edition-local` and port `8080`; substitute agreed unused values throughout. Check for collisions without inspecting other containers' environments:
+Use a POSIX shell with Git, curl, jq, and Docker Compose. Run `docker context show`, `docker info --format '{{.ServerVersion}}'`, and `docker compose version`. Confirm the daemon is the intended local one. Start with no inherited `EDITION_*`, `OPENAI_*`, or `COMPOSE_*` settings. The example below uses directory and project `edition-local` and port `8080`; substitute agreed unused values throughout. Check for collisions without inspecting other containers' environments:
 
 ```sh
 project=edition-local
@@ -26,12 +26,12 @@ If either lists anything, stop. Check the host's listening ports as well. Leave 
 
 ```sh
 test ! -e "$project" &&
-  git clone https://github.com/obra/edition.git "$project" &&
+  git clone --branch openai https://github.com/wesleygriffin/edition.git "$project" &&
   cd "$project" &&
   (umask 077; test ! -e .env && cp .env.example .env)
 ```
 
-Keep the default database path, `/data/edition.db`, on the project-scoped `edition_data` volume. Leave `LUNAROUTE_API_KEY` blank. Leave `EDITION_AUTH_DISABLED` unset (`false` by default) so first-run account protection stays active. If `port` differs from `8080`, set `EDITION_PORT` to that number in the new `.env`.
+Keep the default database path, `/data/edition.db`, on the project-scoped `edition_data` volume. Leave `OPENAI_API_KEY` blank. Leave `EDITION_AUTH_DISABLED` unset (`false` by default) so first-run account protection stays active. If `port` differs from `8080`, set `EDITION_PORT` to that number in the new `.env`.
 
 ## Restrict the binding before launch
 
@@ -43,7 +43,7 @@ Verify the effective configuration without emitting secrets. Require `true` befo
 docker compose -p "$project" config --format json | jq -e --arg port "$port" '
   .services.edition as $s | ($s.ports | length) == 1 and
   ($s.ports[0] | .host_ip == "127.0.0.1" and .published == $port and .target == 8080) and
-  $s.environment.LUNAROUTE_API_KEY == "" and
+  $s.environment.OPENAI_API_KEY == "" and
   $s.environment.EDITION_DB_PATH == "/data/edition.db" and
   $s.environment.EDITION_AUTH_DISABLED == "false"' &&
   docker compose -p "$project" up -d --build &&

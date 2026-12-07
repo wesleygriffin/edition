@@ -2,15 +2,15 @@
 
 Install Edition on the computer where you read. You need Git, Docker with the Compose plugin, and an internet connection. Docker builds the Go server and runs its embedded SQLite database; you do not need Go, Node.js, a separate database server, or an AI account.
 
-Prefer to hand installation to an agent? Give it the [agent runbook](../llms.txt). The [Edition repository](https://github.com/obra/edition) holds the Compose file, source code, and full configuration reference.
+Prefer to hand installation to an agent? Give it the [agent runbook](../llms.txt). The [OpenAI fork source](https://github.com/wesleygriffin/edition/tree/openai) holds the Compose file, source code, and full configuration reference.
 
 ## Get a fresh copy
 
-Start Docker on this computer and confirm you are using its local context. Pick a new directory with an unused Compose project name (`edition-local` below), and start in a shell without `COMPOSE_*`, `EDITION_*`, or `LUNAROUTE_*` overrides from another project. If you already run Edition, leave its checkout, `.env`, port, and volume alone.
+Start Docker on this computer and confirm you are using its local context. Pick a new directory with an unused Compose project name (`edition-local` below), and start in a shell without `COMPOSE_*`, `EDITION_*`, or `OPENAI_*` overrides from another project. If you already run Edition, leave its checkout, `.env`, port, and volume alone.
 
 ```sh
 docker compose version &&
-  git clone https://github.com/obra/edition.git edition-local &&
+  git clone --branch openai https://github.com/wesleygriffin/edition.git edition-local &&
   cd edition-local
 ```
 
@@ -36,9 +36,9 @@ Create a private `.env` file only if one does not exist:
 (umask 077; test -e .env || cp .env.example .env)
 ```
 
-Feed reading and Read It Later need no API key. Leave `LUNAROUTE_API_KEY` blank in `.env` and unset in your shell; Edition fetches feeds and articles directly from their publishers.
+Feed reading and Read It Later need no API key. Leave `OPENAI_API_KEY` blank in `.env` and unset in your shell; Edition fetches feeds and articles directly from their publishers.
 
-If you want dated Front Page briefings, multi-source story summaries, automatic and custom topics, and archive Previous Coverage, add your LunaRoute key privately to `.env`. With AI enabled, Edition sends article text to the configured endpoint for embeddings, classification, and summaries (charges may apply depending on your provider). If you add a key later, run `docker compose up -d` to apply it. Never share or commit `.env`.
+If you want dated Front Page briefings, multi-source story summaries, automatic and custom topics, and archive Previous Coverage, add your OpenAI key privately to `.env`. With AI enabled, Edition sends article text to the configured endpoint for embeddings, classification, and summaries (charges may apply depending on your provider). If you add a key later, run `docker compose up -d` to apply it. Never share or commit `.env`.
 
 ## Start Edition and check the database
 

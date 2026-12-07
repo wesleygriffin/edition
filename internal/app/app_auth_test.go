@@ -24,11 +24,11 @@ import (
 // disabled so app.New does no outbound work.
 func appAuthConfig(dbPath string) config.Config {
 	return config.Config{
-		DatabasePath:     dbPath,
-		Addr:             "127.0.0.1:0",
-		LunaRouteBaseURL: "http://127.0.0.1:1",
-		PollerWorkers:    1,
-		Timezone:         "UTC",
+		DatabasePath:  dbPath,
+		Addr:          "127.0.0.1:0",
+		OpenAIBaseURL: "http://127.0.0.1:1",
+		PollerWorkers: 1,
+		Timezone:      "UTC",
 	}
 }
 

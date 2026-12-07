@@ -1,4 +1,4 @@
-package lunaroute
+package openai
 
 import (
 	"context"
@@ -8,9 +8,12 @@ import (
 )
 
 type responsesRequest struct {
-	Model        string `json:"model"`
-	Instructions string `json:"instructions"`
-	Input        string `json:"input"`
+	Reasoning    map[string]string `json:"reasoning,omitempty"`
+	Store        bool              `json:"store"`
+	Text         map[string]any    `json:"text"`
+	Model        string            `json:"model"`
+	Instructions string            `json:"instructions"`
+	Input        string            `json:"input"`
 }
 
 type responseContentPart struct {
@@ -24,6 +27,7 @@ type responseOutputItem struct {
 }
 
 type responsesResponse struct {
+	Status string               `json:"status"`
 	Output []responseOutputItem `json:"output"`
 }
 
@@ -32,27 +36,48 @@ type responsesResponse struct {
 // stripped before decoding. When out is nil, GenerateJSON only checks that the
 // payload is valid JSON.
 func (c *Client) GenerateJSON(ctx context.Context, model, instructions, input string, out any) error {
-	body, err := c.do(ctx, "/responses", responsesRequest{
+	return c.generate(ctx, model, instructions+"\nReturn a JSON object.", input, map[string]any{"type": "json_object"}, out)
+}
+
+func (c *Client) generate(ctx context.Context, model, instructions, input string, format map[string]any, out any) error {
+	req := responsesRequest{
 		Model:        model,
+		Store:        false,
+		Text:         map[string]any{"format": format},
 		Instructions: instructions,
 		Input:        input,
-	})
+	}
+	// Keep interactive scoring fast. Other configurable models may not support effort.
+	if model == "gpt-6-luna" {
+		effort := "low"
+		if format["type"] == "json_schema" {
+			effort = "none"
+		}
+		req.Reasoning = map[string]string{"effort": effort}
+	}
+	body, err := c.do(ctx, "/responses", req)
 	if err != nil {
 		return err
 	}
 
 	var resp responsesResponse
 	if err := json.Unmarshal(body, &resp); err != nil {
-		return fmt.Errorf("lunaroute: decode /responses response: %w", err)
+		return fmt.Errorf("openai: decode /responses response: %w", err)
 	}
 
+	if resp.Status != "" && resp.Status != "completed" {
+		return fmt.Errorf("openai: response status %q", resp.Status)
+	}
 	var text strings.Builder
 	for _, item := range resp.Output {
 		if item.Type != "message" {
 			continue
 		}
 		for _, part := range item.Content {
-			if part.Text != "" {
+			if part.Type == "refusal" {
+				return fmt.Errorf("openai: model refused request")
+			}
+			if part.Type == "output_text" {
 				text.WriteString(part.Text)
 			}
 		}
@@ -61,12 +86,12 @@ func (c *Client) GenerateJSON(ctx context.Context, model, instructions, input st
 	payload := []byte(stripJSONFence(strings.TrimSpace(text.String())))
 	if out == nil {
 		if !json.Valid(payload) {
-			return fmt.Errorf("lunaroute: model response is not valid JSON")
+			return fmt.Errorf("openai: model response is not valid JSON")
 		}
 		return nil
 	}
 	if err := json.Unmarshal(payload, out); err != nil {
-		return fmt.Errorf("lunaroute: decode model JSON: %w", err)
+		return fmt.Errorf("openai: decode model JSON: %w", err)
 	}
 	return nil
 }

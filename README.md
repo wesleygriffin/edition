@@ -1,5 +1,9 @@
 # Edition
 
+This fork keeps the full reader and uses OpenAI for all AI features. Work on the `openai` branch. To incorporate changes from [upstream Edition](https://github.com/obra/edition), fetch `upstream` and merge `upstream/main` into `openai`.
+
+If migrating an existing database, back it up, remove old model overrides, and use `embed-backfill` to populate vectors for the new model. Backfill can incur API charges. Existing briefings remain in the archive. Match scores are model estimates, so review clustering quality before adjusting thresholds.
+
 Edition is a fast, self-hosted, single-user RSS and Atom feed reader built to make heavy subscription lists calm and scannable. It turns overlapping coverage of the same event into one neutral, cited briefing, builds a dated Front Page across your topics, lets you tune what rises or stays quiet while keeping chronological history intact, and includes built-in Read It Later and full offline PWA sync.
 
 Built as a single static Go binary with an embedded React and TypeScript web app, backed by pure-Go SQLite in WAL mode, FTS5 full-text search, and an in-process vector index.
@@ -61,9 +65,9 @@ Edition runs a SQLite-backed job queue inside the server process. A serialized s
 flowchart LR
   Feeds["RSS / Atom / JSON Feeds"] --> Poller["Feed Poller"]
   Poller --> Hydrator["Readability Hydrator"]
-  Hydrator --> Embedder["Embedder, emb-qwen3"]
-  Embedder --> Story["Story Clusterer, link + vector + System One"]
-  Story --> Overview["Neutral Briefing LLM, deepseek-4.1-flash-background"]
+  Hydrator --> Embedder["Embedder, text-embedding-3-small"]
+  Embedder --> Story["Story Clusterer, link + vector + model"]
+  Story --> Overview["Neutral Briefing LLM, gpt-6-luna"]
   Embedder --> Topics["Topic Classifier, auto + custom prompts"]
   Story --> Editions["Dated Front Page Editions"]
   Topics --> Editions
@@ -74,13 +78,13 @@ flowchart LR
 ```
 
 - **Storage:** Pure-Go SQLite (`modernc.org/sqlite`, `CGO_ENABLED=0`) in WAL mode with a serialized single writer and concurrent readers. FTS5 full-text search covers article search, and an in-process int8-quantized vector index with exact float32 reranking covers embedding similarity and archive Previous Coverage. Everything lives in one file, `edition.db`, with no external database server. Back up by stopping Edition and copying that file.
-- **AI pipeline:** Uses LunaRoute (`https://gw.lunaroute.com/v1`) for embeddings (`/v1/embeddings`), fast calibrated yes/no decisions (`/v1/systemone`, e.g., `djev` or `pplx-decider-v1.3`), and structured JSON generation (`/v1/responses`, e.g., `deepseek-4.1-flash-background`). All models are runtime-configurable through environment variables, and AI stays paused when no key is set.
+- **AI pipeline:** OpenAI embeds articles and scores story and topic matches. The Responses API also writes briefings and editions. Set `OPENAI_API_KEY` to enable these jobs. Article content goes to OpenAI and API usage is billable. Responses requests set `store: false`. Each model is configurable below.
 
 ## Quick start (Docker Compose)
 
 [Follow the setup tutorial](docs/setup.md) to start a local reader, check `/api/health`, create your account, and subscribe to your first feed. The stock Compose file listens on every host interface (`0.0.0.0`) with first-run account onboarding enabled by default; the tutorial binds it to `127.0.0.1` before first launch and keeps your database in the `edition_data` volume.
 
-An agent can follow [`llms.txt`](llms.txt) on your behalf. Feed reading and Read It Later work without a LunaRoute key. Add one for Front Page editions, generated story briefings, topic discovery, and Previous Coverage.
+An agent can follow [`llms.txt`](llms.txt) on your behalf. Feed reading and Read It Later work without an OpenAI key. Add one for Front Page editions, generated story briefings, topic discovery, and Previous Coverage.
 
 ## Configuration
 
@@ -97,11 +101,11 @@ See [`.env.example`](.env.example) for the complete list. Key environment variab
 | `EDITION_PASSWORD` / `EDITION_PASSWORD_HASH` | *(empty)* | Optional env-only password override (skipped when using first-run DB onboarding) |
 | `EDITION_SESSION_SECRET` | *(auto-generated and stored in SQLite)* | Secret for signing session cookies |
 | `EDITION_API_TOKEN` | *(empty)* | Optional static Bearer API token (in addition to tokens created in Settings) |
-| `LUNAROUTE_BASE_URL` | `https://gw.lunaroute.com/v1` | AI gateway base URL |
-| `LUNAROUTE_API_KEY` | *(empty)* | API key (AI jobs pause cleanly when unset) |
-| `EDITION_EMBED_MODEL` | `emb-qwen3` | Embedding model for vectors |
-| `EDITION_DECIDER_MODEL` | `pplx-decider-v1.3` | Decision model (`djev`, `pplx-decider-v1.3`, or `clairic-flash`) |
-| `EDITION_LLM_MODEL` | `deepseek-4.1-flash-background` | Full LLM for briefings, editions, and topic naming |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | AI gateway base URL |
+| `OPENAI_API_KEY` | *(empty)* | API key (AI jobs pause cleanly when unset) |
+| `EDITION_EMBED_MODEL` | `text-embedding-3-small` | Embedding model for vectors |
+| `EDITION_DECIDER_MODEL` | `gpt-6-luna` | Responses model supporting strict JSON schemas |
+| `EDITION_LLM_MODEL` | `gpt-6-luna` | Full LLM for briefings, editions, and topic naming |
 | `EDITION_ALLOW_PRIVATE_FEEDS` | `false` | Allow feed fetches that resolve to private or loopback IP addresses (local testing only) |
 | `EDITION_POLLER_WORKERS` | `8` | Concurrent feed poll workers |
 | `EDITION_CLUSTER_WINDOW_DAYS` | `30` | Lookback window in days for automatic topic discovery |
@@ -120,7 +124,7 @@ From a fresh checkout, run `npm --prefix web ci` and `make build`. For example:
 ./edition serve
 ./edition import-freshrss --db /path/to/freshrss.sqlite --cluster-days 30
 ./edition recluster --days 30
-./edition cluster-eval --out ./eval-report --days 7 --embed emb-qwen3 --deciders djev,pplx-decider-v1.3
+./edition cluster-eval --out ./eval-report --days 7 --embed text-embedding-3-small --deciders gpt-6-luna
 ./edition embed-backfill --batch-size 64
 ./edition reset-password
 ```

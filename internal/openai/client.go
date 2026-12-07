@@ -1,9 +1,9 @@
-// Package lunaroute provides a typed HTTP client for the LunaRoute AI gateway.
+// Package openai provides a typed HTTP client for the OpenAI AI gateway.
 //
-// The client speaks the gateway's /embeddings, /systemone, and /responses
+// The client speaks the gateway's /embeddings and /responses
 // endpoints. It retries transient rate-limit and upstream failures and bounds
 // the number of concurrently in-flight HTTP requests per client.
-package lunaroute
+package openai
 
 import (
 	"bytes"
@@ -27,7 +27,7 @@ const (
 	errorBodySnippetLimit = 200
 )
 
-// Client is a LunaRoute API client. It is safe for concurrent use.
+// Client is an OpenAI API client. It is safe for concurrent use.
 type Client struct {
 	baseURL    string
 	apiKey     string
@@ -37,8 +37,8 @@ type Client struct {
 }
 
 // NewClient returns a client for baseURL, which must include the API version
-// prefix (for example https://gw.lunaroute.com/v1). A nil httpClient uses a
-// client with a 5-minute timeout so -background response models do not time out.
+// prefix (for example https://api.openai.com/v1). A nil httpClient uses a
+// client with a 5-minute timeout.
 func NewClient(baseURL, apiKey string, httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: defaultHTTPTimeout}
@@ -56,7 +56,7 @@ func NewClient(baseURL, apiKey string, httpClient *http.Client) *Client {
 func (c *Client) do(ctx context.Context, path string, payload any) ([]byte, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("lunaroute: encode %s request: %w", path, err)
+		return nil, fmt.Errorf("openai: encode %s request: %w", path, err)
 	}
 	url := c.baseURL + path
 
@@ -70,7 +70,7 @@ func (c *Client) do(ctx context.Context, path string, payload any) ([]byte, erro
 			return respBody, nil
 		}
 
-		apiErr := fmt.Errorf("lunaroute: POST %s: HTTP %d: %s", url, status, errorBodySnippet(respBody))
+		apiErr := fmt.Errorf("openai: POST %s: HTTP %d: %s", url, status, errorBodySnippet(respBody))
 		if !isRetryableStatus(status) {
 			return nil, apiErr
 		}
@@ -98,7 +98,7 @@ func (c *Client) postJSON(ctx context.Context, path string, request, response an
 		return err
 	}
 	if err := json.Unmarshal(body, response); err != nil {
-		return fmt.Errorf("lunaroute: decode %s response: %w", path, err)
+		return fmt.Errorf("openai: decode %s response: %w", path, err)
 	}
 	return nil
 }
@@ -114,7 +114,7 @@ func (c *Client) send(ctx context.Context, url string, body []byte) (int, http.H
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return 0, nil, nil, fmt.Errorf("lunaroute: build POST %s: %w", url, err)
+		return 0, nil, nil, fmt.Errorf("openai: build POST %s: %w", url, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if c.apiKey != "" {
@@ -123,13 +123,13 @@ func (c *Client) send(ctx context.Context, url string, body []byte) (int, http.H
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return 0, nil, nil, fmt.Errorf("lunaroute: POST %s: %w", url, err)
+		return 0, nil, nil, fmt.Errorf("openai: POST %s: %w", url, err)
 	}
 	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return 0, nil, nil, fmt.Errorf("lunaroute: read POST %s response: %w", url, err)
+		return 0, nil, nil, fmt.Errorf("openai: read POST %s response: %w", url, err)
 	}
 	return resp.StatusCode, resp.Header, respBody, nil
 }

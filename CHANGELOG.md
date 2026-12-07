@@ -2,6 +2,11 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-06: OpenAI support
+
+### Changed
+- **OpenAI in this fork:** Set `OPENAI_API_KEY` to enable embeddings, story grouping, topics, previous coverage, and briefings. Feed reading still works without a key.
+
 ## 2026-12-05: Release notes, Dark mode, and Passkey sign-in
 
 ### Added

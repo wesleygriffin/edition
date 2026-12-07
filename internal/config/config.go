@@ -21,8 +21,8 @@ type Config struct {
 	PublicURL            string
 	RPID                 string
 	RPOrigins            []string
-	LunaRouteBaseURL     string
-	LunaRouteAPIKey      string
+	OpenAIBaseURL        string
+	OpenAIAPIKey         string
 	EmbedModel           string
 	DeciderModel         string
 	LLMModel             string
@@ -38,33 +38,33 @@ type Config struct {
 }
 
 const (
-	defaultDatabasePath     = "edition.db"
-	defaultAddr             = ":8080"
-	defaultLunaRouteBaseURL = "https://gw.lunaroute.com/v1"
-	defaultEmbedModel       = "emb-qwen3"
-	defaultDeciderModel     = "pplx-decider-v1.3"
-	defaultLLMModel         = "deepseek-4.1-flash-background"
-	defaultTimezone         = "UTC"
+	defaultDatabasePath  = "edition.db"
+	defaultAddr          = ":8080"
+	defaultOpenAIBaseURL = "https://api.openai.com/v1"
+	defaultEmbedModel    = "text-embedding-3-small"
+	defaultDeciderModel  = "gpt-6-luna"
+	defaultLLMModel      = "gpt-6-luna"
+	defaultTimezone      = "UTC"
 )
 
 // Load reads the configuration from the environment.
 func Load() (Config, error) {
 	cfg := Config{
-		DatabasePath:     stringEnv("EDITION_DB_PATH", defaultDatabasePath),
-		Addr:             stringEnv("EDITION_ADDR", defaultAddr),
-		Password:         os.Getenv("EDITION_PASSWORD"),
-		PasswordHash:     os.Getenv("EDITION_PASSWORD_HASH"),
-		SessionSecret:    os.Getenv("EDITION_SESSION_SECRET"),
-		APIToken:         os.Getenv("EDITION_API_TOKEN"),
-		PublicURL:        strings.TrimRight(os.Getenv("EDITION_PUBLIC_URL"), "/"),
-		RPID:             os.Getenv("EDITION_RP_ID"),
-		RPOrigins:        stringListEnv("EDITION_RP_ORIGINS"),
-		LunaRouteBaseURL: stringEnv("LUNAROUTE_BASE_URL", defaultLunaRouteBaseURL),
-		LunaRouteAPIKey:  os.Getenv("LUNAROUTE_API_KEY"),
-		EmbedModel:       stringEnv("EDITION_EMBED_MODEL", defaultEmbedModel),
-		DeciderModel:     stringEnv("EDITION_DECIDER_MODEL", defaultDeciderModel),
-		LLMModel:         stringEnv("EDITION_LLM_MODEL", defaultLLMModel),
-		Timezone:         stringEnv("EDITION_TIMEZONE", defaultTimezone),
+		DatabasePath:  stringEnv("EDITION_DB_PATH", defaultDatabasePath),
+		Addr:          stringEnv("EDITION_ADDR", defaultAddr),
+		Password:      os.Getenv("EDITION_PASSWORD"),
+		PasswordHash:  os.Getenv("EDITION_PASSWORD_HASH"),
+		SessionSecret: os.Getenv("EDITION_SESSION_SECRET"),
+		APIToken:      os.Getenv("EDITION_API_TOKEN"),
+		PublicURL:     strings.TrimRight(os.Getenv("EDITION_PUBLIC_URL"), "/"),
+		RPID:          os.Getenv("EDITION_RP_ID"),
+		RPOrigins:     stringListEnv("EDITION_RP_ORIGINS"),
+		OpenAIBaseURL: stringEnv("OPENAI_BASE_URL", defaultOpenAIBaseURL),
+		OpenAIAPIKey:  os.Getenv("OPENAI_API_KEY"),
+		EmbedModel:    stringEnv("EDITION_EMBED_MODEL", defaultEmbedModel),
+		DeciderModel:  stringEnv("EDITION_DECIDER_MODEL", defaultDeciderModel),
+		LLMModel:      stringEnv("EDITION_LLM_MODEL", defaultLLMModel),
+		Timezone:      stringEnv("EDITION_TIMEZONE", defaultTimezone),
 	}
 
 	var err error

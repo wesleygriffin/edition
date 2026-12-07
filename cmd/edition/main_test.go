@@ -191,9 +191,9 @@ func writeStoryPage(t *testing.T, w http.ResponseWriter, title, paragraph string
 	}
 }
 
-// newFakeLunaRoute serves deterministic embeddings, System One decisions, and
-// JSON model responses from the exact paths the LunaRoute client uses.
-func newFakeLunaRoute(t *testing.T) *httptest.Server {
+// newFakeOpenAI serves deterministic embeddings, model decisions, and
+// JSON model responses from the exact paths the OpenAI client uses.
+func newFakeOpenAI(t *testing.T) *httptest.Server {
 	t.Helper()
 
 	mux := http.NewServeMux()
@@ -213,27 +213,6 @@ func newFakeLunaRoute(t *testing.T) *httptest.Server {
 		writeFakeJSON(t, w, map[string]any{"data": data})
 	})
 
-	mux.HandleFunc("POST /v1/systemone", func(w http.ResponseWriter, r *http.Request) {
-		var request struct {
-			Model     string                     `json:"model"`
-			State     string                     `json:"state"`
-			Questions map[string]json.RawMessage `json:"questions"`
-			Fields    map[string]json.RawMessage `json:"fields"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		answers := make(map[string]any, len(request.Questions)+len(request.Fields))
-		for key := range request.Questions {
-			answers[key] = map[string]float64{"noul": fakeDecisionScore(request.State, key)}
-		}
-		for key := range request.Fields {
-			answers[key] = map[string]any{"value": true, "confidence": fakeDecisionScore(request.State, key)}
-		}
-		writeFakeJSON(t, w, map[string]any{"answers": answers})
-	})
-
 	mux.HandleFunc("POST /v1/responses", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Model        string `json:"model"`
@@ -247,6 +226,20 @@ func newFakeLunaRoute(t *testing.T) *httptest.Server {
 
 		var payload any
 		switch {
+		case strings.Contains(request.Instructions, "Score each question"):
+			var input struct {
+				State     string
+				Questions map[string]string
+			}
+			if err := json.Unmarshal([]byte(request.Input), &input); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			scores := make(map[string]float64)
+			for key := range input.Questions {
+				scores[key] = fakeDecisionScore(input.State, key)
+			}
+			payload = scores
 		case strings.Contains(request.Instructions, "sidebar topic feeds"):
 			plan, err := fakeTopicPlan(request.Input)
 			if err != nil {
@@ -296,7 +289,7 @@ func writeFakeJSON(t *testing.T, w http.ResponseWriter, payload any) {
 	t.Helper()
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
-		t.Errorf("encode fake LunaRoute response: %v", err)
+		t.Errorf("encode fake OpenAI response: %v", err)
 	}
 }
 
@@ -382,10 +375,10 @@ func testConfig() config.Config {
 	return config.Config{
 		Addr:                 "127.0.0.1:0",
 		AuthDisabled:         true,
-		LunaRouteAPIKey:      "test-lunaroute-key",
-		EmbedModel:           "emb-qwen3",
-		DeciderModel:         "pplx-decider-v1.3",
-		LLMModel:             "deepseek-4.1-flash-background",
+		OpenAIAPIKey:         "test-openai-key",
+		EmbedModel:           "text-embedding-3-small",
+		DeciderModel:         "gpt-6-luna",
+		LLMModel:             "gpt-6-luna",
 		PollerWorkers:        4,
 		ClusterWindowDays:    30,
 		StorySimThreshold:    0.72,
@@ -407,11 +400,11 @@ func TestEditionEndToEndPipelineAndCLI(t *testing.T) {
 	d := db.NewTestDB(t)
 	t.Setenv("EDITION_DB_PATH", d.Path())
 	site := newFixtureSite(t)
-	lunarouteServer := newFakeLunaRoute(t)
+	openaiServer := newFakeOpenAI(t)
 
 	application, err := app.New(ctx, testConfig(),
 		app.WithDB(d),
-		app.WithLunaRouteBaseURL(lunarouteServer.URL+"/v1"),
+		app.WithOpenAIBaseURL(openaiServer.URL+"/v1"),
 	)
 	if err != nil {
 		t.Fatalf("app.New: %v", err)
@@ -629,8 +622,8 @@ func TestEditionEndToEndPipelineAndCLI(t *testing.T) {
 
 	// CLI dispatch: import and cluster-eval run against the same migrated
 	// database through EDITION_DB_PATH.
-	t.Setenv("LUNAROUTE_BASE_URL", lunarouteServer.URL+"/v1")
-	t.Setenv("LUNAROUTE_API_KEY", "test-lunaroute-key")
+	t.Setenv("OPENAI_BASE_URL", openaiServer.URL+"/v1")
+	t.Setenv("OPENAI_API_KEY", "test-openai-key")
 
 	var stdout, stderr bytes.Buffer
 	if code := runCLI([]string{
@@ -668,11 +661,11 @@ func TestEditionEndToEndPipelineAndCLI(t *testing.T) {
 	if code := runCLI([]string{
 		"cluster-eval",
 		"--days", "1",
-		"--embed", "emb-qwen3",
-		"--deciders", "pplx-decider-v1.3",
+		"--embed", "text-embedding-3-small",
+		"--deciders", "gpt-6-luna",
 		"--out", outDir,
 		"--max-articles", "0",
-		"--llm", "deepseek-4.1-flash-background",
+		"--llm", "gpt-6-luna",
 	}, &stdout, &stderr); code != 0 {
 		t.Fatalf("runCLI cluster-eval = %d, want 0; stderr = %s", code, stderr.String())
 	}
@@ -773,7 +766,7 @@ func TestLoginCookieSecureFlag(t *testing.T) {
 	})
 }
 
-// TestAppRunsHydrateJobsWithoutAI proves a server with no LunaRoute key still
+// TestAppRunsHydrateJobsWithoutAI proves a server with no OpenAI key still
 // drains hydrate jobs, skips the follow-up embed enqueue, and treats stray AI
 // jobs as clean no-ops.
 func TestAppRunsHydrateJobsWithoutAI(t *testing.T) {
@@ -784,7 +777,7 @@ func TestAppRunsHydrateJobsWithoutAI(t *testing.T) {
 	site := newFixtureSite(t)
 
 	cfg := testConfig()
-	cfg.LunaRouteAPIKey = ""
+	cfg.OpenAIAPIKey = ""
 	cfg.Addr = "127.0.0.1:0"
 
 	application, err := app.New(ctx, cfg,
@@ -852,7 +845,7 @@ func TestAppRunsHydrateJobsWithoutAI(t *testing.T) {
 					}
 				}
 			}
-			t.Fatalf("%d background jobs did not finish without a LunaRoute key", open)
+			t.Fatalf("%d background jobs did not finish without an OpenAI key", open)
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
@@ -904,8 +897,8 @@ func TestReclusterReembedsArticlesMissingConfiguredModel(t *testing.T) {
 
 	d := db.NewTestDB(t)
 	t.Setenv("EDITION_DB_PATH", d.Path())
-	t.Setenv("EDITION_EMBED_MODEL", "emb-qwen3")
-	t.Setenv("LUNAROUTE_API_KEY", "")
+	t.Setenv("EDITION_EMBED_MODEL", "text-embedding-3-small")
+	t.Setenv("OPENAI_API_KEY", "")
 
 	var feedID int64
 	if err := d.WriteQueryRow(ctx, `
@@ -1006,10 +999,10 @@ func TestEmbedBackfillCLIEmbedsNewestFirstWithoutJobs(t *testing.T) {
 
 	d := db.NewTestDB(t)
 	t.Setenv("EDITION_DB_PATH", d.Path())
-	lunarouteServer := newFakeLunaRoute(t)
-	t.Setenv("LUNAROUTE_BASE_URL", lunarouteServer.URL+"/v1")
-	t.Setenv("LUNAROUTE_API_KEY", "test-lunaroute-key")
-	t.Setenv("EDITION_EMBED_MODEL", "emb-qwen3")
+	openaiServer := newFakeOpenAI(t)
+	t.Setenv("OPENAI_BASE_URL", openaiServer.URL+"/v1")
+	t.Setenv("OPENAI_API_KEY", "test-openai-key")
+	t.Setenv("EDITION_EMBED_MODEL", "text-embedding-3-small")
 
 	feedID := insertFeed(t, ctx, d, "https://example.com/embed-backfill.xml", "Backfill Feed")
 	base := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -1036,7 +1029,7 @@ func TestEmbedBackfillCLIEmbedsNewestFirstWithoutJobs(t *testing.T) {
 		t.Fatalf("embed-backfill --limit 3 stdout = %q, want the run total of 3", got)
 	}
 	wantFirstRun := []int64{articleIDs[1], articleIDs[2], articleIDs[3]}
-	if got := embeddedArticleIDs(t, ctx, d, "emb-qwen3"); !slices.Equal(got, wantFirstRun) {
+	if got := embeddedArticleIDs(t, ctx, d, "text-embedding-3-small"); !slices.Equal(got, wantFirstRun) {
 		t.Fatalf("embedded article ids after --limit 3 = %v, want the three newest %v", got, wantFirstRun)
 	}
 	if got := queryID(t, ctx, d, `SELECT count(*) FROM jobs`); got != 0 {
@@ -1051,7 +1044,7 @@ func TestEmbedBackfillCLIEmbedsNewestFirstWithoutJobs(t *testing.T) {
 	if got := stdout.String(); !strings.Contains(got, "Backfill complete: 1 embedded in this run.") {
 		t.Fatalf("second embed-backfill stdout = %q, want the run total of 1", got)
 	}
-	if got := embeddedArticleIDs(t, ctx, d, "emb-qwen3"); !slices.Equal(got, articleIDs) {
+	if got := embeddedArticleIDs(t, ctx, d, "text-embedding-3-small"); !slices.Equal(got, articleIDs) {
 		t.Fatalf("embedded article ids after full backfill = %v, want all %v", got, articleIDs)
 	}
 	if got := queryID(t, ctx, d, `SELECT count(*) FROM jobs`); got != 0 {

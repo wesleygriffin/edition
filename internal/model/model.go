@@ -445,8 +445,8 @@ type Embedder interface {
 	Embed(ctx context.Context, model string, texts []string) ([][]float32, error)
 }
 
-// Decider scores prompts against a shared state with a System One decision
-// model. The returned map is keyed by prompt name and holds probabilities.
+// Decider scores prompts against a shared state using a classifier.
+// The returned map is keyed by prompt name and holds probabilities.
 type Decider interface {
 	Decide(ctx context.Context, model string, state string, prompts map[string]string) (map[string]float64, error)
 }

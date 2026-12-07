@@ -704,7 +704,7 @@ type topicScoreResult struct {
 	passed    bool
 }
 
-// scoreArticlesForCandidate runs the configured System One decider across
+// scoreArticlesForCandidate runs the configured model decider across
 // articles in parallel using the exact custom/auto topic question format.
 func (m *TopicManager) scoreArticlesForCandidate(
 	ctx context.Context,
@@ -897,7 +897,7 @@ func (m *TopicManager) BackfillTopic(ctx context.Context, topicID int64, lookbac
 // articles without persisting anything. When an Embedder is attached, it uses
 // vector cosine similarity across the lookback window plus the newest posts
 // so niche prompts find matching stories quickly before scoring with the exact
-// same System One decider used by BackfillTopic.
+// same model decider used by BackfillTopic.
 func (m *TopicManager) PreviewTopic(ctx context.Context, name, prompt string, lookbackDays int) (*model.TopicPreview, error) {
 	if lookbackDays <= 0 {
 		lookbackDays = topicDefaultBackfillDays

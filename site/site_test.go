@@ -145,7 +145,7 @@ func TestPublishedReadingAndInstallPaths(t *testing.T) {
 		}
 		text := string(body)
 		for _, step := range []string{
-			"git clone https://github.com/obra/edition.git",
+			"git clone --branch openai https://github.com/wesleygriffin/edition.git",
 			"127.0.0.1:${EDITION_PORT:-8080}:8080",
 			"up -d --build",
 			"/api/health",

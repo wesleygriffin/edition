@@ -21,17 +21,17 @@ const (
 	// coverageCandidateLimit bounds distinct prior stories after collapsing
 	// duplicate clusters.
 	coverageCandidateLimit = 20
-	// coverageDeciderThreshold is the System One probability needed to keep a
+	// coverageDeciderThreshold is the model probability needed to keep a
 	// candidate.
 	coverageDeciderThreshold = 0.65
 	// coverageResultLimit caps the expandable panel, which is a backstory
 	// timeline rather than a second reading stream.
 	coverageResultLimit = 8
-	// coverageDeciderWorkers bounds parallel System One requests for one
+	// coverageDeciderWorkers bounds parallel model requests for one
 	// interactive lookup.
 	coverageDeciderWorkers = 6
 	// coverageDeciderTimeout bounds the whole decider pass so an expanding
-	// card never waits on LunaRoute indefinitely.
+	// card never waits on OpenAI indefinitely.
 	coverageDeciderTimeout = 30 * time.Second
 	// coverageExcerptRunes bounds article text sent to the embedder and the
 	// decider.
@@ -40,7 +40,7 @@ const (
 
 // CoverageService finds earlier coverage for a story cluster or standalone
 // article. Results are computed on demand from the vector-indexed
-// article_embeddings archive, filtered by a System One decider, and cached in
+// article_embeddings archive, filtered by a model decider, and cached in
 // SQLite for a day.
 type CoverageService struct {
 	db           *db.DB
@@ -593,7 +593,7 @@ func (s *CoverageService) loadCoverageClusters(ctx context.Context, clusterIDs [
 	return clusters, nil
 }
 
-// keepRelevant applies the System One filter and returns the newest-first
+// keepRelevant applies the model filter and returns the newest-first
 // capped backstory timeline. Without a decider, the vector similarity itself
 // must clear the threshold.
 func (s *CoverageService) keepRelevant(ctx context.Context, target coverageTarget, candidates []model.PreviousCoverageItem) ([]model.PreviousCoverageItem, error) {

@@ -19,8 +19,8 @@ import (
 	"github.com/obra/edition/internal/db"
 	"github.com/obra/edition/internal/feeds"
 	"github.com/obra/edition/internal/jobs"
-	"github.com/obra/edition/internal/lunaroute"
 	"github.com/obra/edition/internal/model"
+	"github.com/obra/edition/internal/openai"
 	"github.com/obra/edition/internal/ranking"
 	"github.com/obra/edition/internal/service"
 	"github.com/obra/edition/web"
@@ -43,7 +43,7 @@ const (
 	// jobs are pending or running.
 	embedBackfillJobYield = 5 * time.Second
 	// embedBackfillBatchPause spaces archive batches so live embedding keeps
-	// priority on LunaRoute.
+	// priority on OpenAI.
 	embedBackfillBatchPause = 500 * time.Millisecond
 	// embedBackfillIdleInterval is how long backfill sleeps once every article
 	// has an embedding.
@@ -72,7 +72,7 @@ type App struct {
 	Hydrator         *feeds.Hydrator
 	Discoverer       *feeds.Discoverer
 	OPML             *feeds.OPMLService
-	LunaRoute        *lunaroute.Client
+	OpenAI           *openai.Client
 	Embedder         *clustering.ArticleEmbedder
 	Clusterer        *clustering.StoryClusterer
 	Overviewer       *clustering.OverviewGenerator
@@ -115,14 +115,14 @@ func WithDB(d *db.DB) Option {
 	return func(o *options) { o.db = d }
 }
 
-// WithHTTPClient makes the app use client for feed fetching and LunaRoute.
+// WithHTTPClient makes the app use client for feed fetching and OpenAI.
 func WithHTTPClient(client *http.Client) Option {
 	return func(o *options) { o.httpClient = client }
 }
 
-// WithLunaRouteClients replaces the LunaRoute-backed AI clients. Any nil
-// client falls back to the LunaRoute client.
-func WithLunaRouteClients(embedder model.Embedder, decider model.Decider, llm model.TextGenerator) Option {
+// WithOpenAIClients replaces the OpenAI-backed AI clients. Any nil
+// client falls back to the OpenAI client.
+func WithOpenAIClients(embedder model.Embedder, decider model.Decider, llm model.TextGenerator) Option {
 	return func(o *options) {
 		o.embedder = embedder
 		o.decider = decider
@@ -130,8 +130,8 @@ func WithLunaRouteClients(embedder model.Embedder, decider model.Decider, llm mo
 	}
 }
 
-// WithLunaRouteBaseURL overrides the configured LunaRoute base URL.
-func WithLunaRouteBaseURL(baseURL string) Option {
+// WithOpenAIBaseURL overrides the configured OpenAI base URL.
+func WithOpenAIBaseURL(baseURL string) Option {
 	return func(o *options) { o.baseURL = baseURL }
 }
 
@@ -167,21 +167,21 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 
 	baseURL := o.baseURL
 	if baseURL == "" {
-		baseURL = cfg.LunaRouteBaseURL
+		baseURL = cfg.OpenAIBaseURL
 	}
-	lunarouteClient := lunaroute.NewClient(baseURL, cfg.LunaRouteAPIKey, o.httpClient)
+	openaiClient := openai.NewClient(baseURL, cfg.OpenAIAPIKey, o.httpClient)
 
 	embedder := o.embedder
 	if embedder == nil {
-		embedder = lunarouteClient
+		embedder = openaiClient
 	}
 	decider := o.decider
 	if decider == nil {
-		decider = lunarouteClient
+		decider = openaiClient
 	}
 	llm := o.llm
 	if llm == nil {
-		llm = lunarouteClient
+		llm = openaiClient
 	}
 
 	queue := jobs.NewQueue(d)
@@ -214,7 +214,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 	}).WithEmbedder(embedder).WithPromptResolver(promptService)
 	ranker := ranking.NewRanker(d, cfg.EmbedModel, cfg.DimThreshold)
 
-	aiReady := cfg.LunaRouteAPIKey != "" || (o.embedder != nil && o.decider != nil && o.llm != nil)
+	aiReady := cfg.OpenAIAPIKey != "" || (o.embedder != nil && o.decider != nil && o.llm != nil)
 	// Coverage only talks to the embedding and decider models when AI is
 	// configured; otherwise interactive lookups fall back to stored vectors.
 	var coverageEmbedder model.Embedder
@@ -312,7 +312,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		Hydrator:         hydrator,
 		Discoverer:       discoverer,
 		OPML:             opml,
-		LunaRoute:        lunarouteClient,
+		OpenAI:           openaiClient,
 		Embedder:         articleEmbedder,
 		Clusterer:        clusterer,
 		Overviewer:       overviewer,
@@ -549,7 +549,7 @@ func editionEmptyContent(err error) bool {
 }
 
 // registerAIHandler installs an AI-backed handler that no-ops when the app has
-// no LunaRoute credentials. Jobs left over from an import or from a server
+// no OpenAI credentials. Jobs left over from an import or from a server
 // that previously had a key then finish cleanly instead of dead-lettering.
 func (a *App) registerAIHandler(kind string, fn func(ctx context.Context, payload []byte) error) {
 	a.Queue.Register(kind, func(ctx context.Context, payload []byte) error {
@@ -619,7 +619,7 @@ func (a *App) RunServer(ctx context.Context) error {
 	}()
 
 	if !a.aiReady {
-		slog.Warn("AI jobs are disabled: set LUNAROUTE_API_KEY to run embedding, clustering, and topic jobs")
+		slog.Warn("AI jobs are disabled: set OPENAI_API_KEY to run embedding, clustering, and topic jobs")
 	}
 
 	if a.aiReady {

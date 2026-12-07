@@ -14,8 +14,8 @@ var allEnvVars = []string{
 	"EDITION_PASSWORD_HASH",
 	"EDITION_SESSION_SECRET",
 	"EDITION_API_TOKEN",
-	"LUNAROUTE_BASE_URL",
-	"LUNAROUTE_API_KEY",
+	"OPENAI_BASE_URL",
+	"OPENAI_API_KEY",
 	"EDITION_EMBED_MODEL",
 	"EDITION_DECIDER_MODEL",
 	"EDITION_LLM_MODEL",
@@ -55,16 +55,16 @@ func TestLoadDefaults(t *testing.T) {
 	if want := ":8080"; cfg.Addr != want {
 		t.Errorf("Addr = %q, want %q", cfg.Addr, want)
 	}
-	if want := "https://gw.lunaroute.com/v1"; cfg.LunaRouteBaseURL != want {
-		t.Errorf("LunaRouteBaseURL = %q, want %q", cfg.LunaRouteBaseURL, want)
+	if want := "https://api.openai.com/v1"; cfg.OpenAIBaseURL != want {
+		t.Errorf("OpenAIBaseURL = %q, want %q", cfg.OpenAIBaseURL, want)
 	}
-	if want := "emb-qwen3"; cfg.EmbedModel != want {
+	if want := "text-embedding-3-small"; cfg.EmbedModel != want {
 		t.Errorf("EmbedModel = %q, want %q", cfg.EmbedModel, want)
 	}
-	if want := "pplx-decider-v1.3"; cfg.DeciderModel != want {
+	if want := "gpt-6-luna"; cfg.DeciderModel != want {
 		t.Errorf("DeciderModel = %q, want %q", cfg.DeciderModel, want)
 	}
-	if want := "deepseek-4.1-flash-background"; cfg.LLMModel != want {
+	if want := "gpt-6-luna"; cfg.LLMModel != want {
 		t.Errorf("LLMModel = %q, want %q", cfg.LLMModel, want)
 	}
 	if cfg.AllowPrivateFeeds {
@@ -89,13 +89,13 @@ func TestLoadDefaults(t *testing.T) {
 		t.Errorf("DimThreshold = %v, want %v", cfg.DimThreshold, want)
 	}
 	for name, got := range map[string]string{
-		"Password":        cfg.Password,
-		"PasswordHash":    cfg.PasswordHash,
-		"SessionSecret":   cfg.SessionSecret,
-		"APIToken":        cfg.APIToken,
-		"LunaRouteAPIKey": cfg.LunaRouteAPIKey,
-		"PublicURL":       cfg.PublicURL,
-		"RPID":            cfg.RPID,
+		"Password":      cfg.Password,
+		"PasswordHash":  cfg.PasswordHash,
+		"SessionSecret": cfg.SessionSecret,
+		"APIToken":      cfg.APIToken,
+		"OpenAIAPIKey":  cfg.OpenAIAPIKey,
+		"PublicURL":     cfg.PublicURL,
+		"RPID":          cfg.RPID,
 	} {
 		if got != "" {
 			t.Errorf("%s = %q, want empty", name, got)
@@ -119,8 +119,8 @@ func TestLoadOverrides(t *testing.T) {
 		"EDITION_PASSWORD_HASH":          "$2a$10$abcdefghijklmnopqrstuv",
 		"EDITION_SESSION_SECRET":         "session-secret",
 		"EDITION_API_TOKEN":              "ed_shortcut_token",
-		"LUNAROUTE_BASE_URL":             "https://lunaroute.example/v1",
-		"LUNAROUTE_API_KEY":              "api-key",
+		"OPENAI_BASE_URL":                "https://openai.example/v1",
+		"OPENAI_API_KEY":                 "api-key",
 		"EDITION_EMBED_MODEL":            "emb-granite",
 		"EDITION_DECIDER_MODEL":          "djev",
 		"EDITION_LLM_MODEL":              "another-model",
@@ -159,11 +159,11 @@ func TestLoadOverrides(t *testing.T) {
 	if got, want := cfg.APIToken, overrides["EDITION_API_TOKEN"]; got != want {
 		t.Errorf("APIToken = %q, want %q", got, want)
 	}
-	if got, want := cfg.LunaRouteBaseURL, overrides["LUNAROUTE_BASE_URL"]; got != want {
-		t.Errorf("LunaRouteBaseURL = %q, want %q", got, want)
+	if got, want := cfg.OpenAIBaseURL, overrides["OPENAI_BASE_URL"]; got != want {
+		t.Errorf("OpenAIBaseURL = %q, want %q", got, want)
 	}
-	if got, want := cfg.LunaRouteAPIKey, overrides["LUNAROUTE_API_KEY"]; got != want {
-		t.Errorf("LunaRouteAPIKey = %q, want %q", got, want)
+	if got, want := cfg.OpenAIAPIKey, overrides["OPENAI_API_KEY"]; got != want {
+		t.Errorf("OpenAIAPIKey = %q, want %q", got, want)
 	}
 	if got, want := cfg.EmbedModel, overrides["EDITION_EMBED_MODEL"]; got != want {
 		t.Errorf("EmbedModel = %q, want %q", got, want)

@@ -1,4 +1,4 @@
-package lunaroute
+package openai
 
 import (
 	"context"
@@ -27,8 +27,8 @@ type embeddingsResponse struct {
 
 // Embed returns one vector per input text using the named embeddings model.
 // The vectors are returned in input order even when the API responds out of
-// order. If LunaRoute rejects a batch with input_too_long (for example a dense
-// non-ASCII or code post hitting a 512-token ceiling), Embed trims the longest
+// order. If OpenAI rejects a batch for exceeding the context
+// limit, Embed trims the longest
 // inputs in the batch and retries up to maxEmbedShrinkRetries times.
 func (c *Client) Embed(ctx context.Context, model string, texts []string) ([][]float32, error) {
 	inputs := append([]string(nil), texts...)
@@ -49,7 +49,7 @@ func (c *Client) Embed(ctx context.Context, model string, texts []string) ([][]f
 	}
 
 	if len(resp.Data) != len(texts) {
-		return nil, fmt.Errorf("lunaroute: embeddings response has %d vectors for %d inputs", len(resp.Data), len(texts))
+		return nil, fmt.Errorf("openai: embeddings response has %d vectors for %d inputs", len(resp.Data), len(texts))
 	}
 
 	vectors := make([][]float32, len(texts))
@@ -57,19 +57,19 @@ func (c *Client) Embed(ctx context.Context, model string, texts []string) ([][]f
 	dimensions := 0
 	for _, item := range resp.Data {
 		if item.Index < 0 || item.Index >= len(texts) {
-			return nil, fmt.Errorf("lunaroute: embeddings response index %d out of range for %d inputs", item.Index, len(texts))
+			return nil, fmt.Errorf("openai: embeddings response index %d out of range for %d inputs", item.Index, len(texts))
 		}
 		if seen[item.Index] {
-			return nil, fmt.Errorf("lunaroute: embeddings response repeats index %d", item.Index)
+			return nil, fmt.Errorf("openai: embeddings response repeats index %d", item.Index)
 		}
 		seen[item.Index] = true
 		if len(item.Embedding) == 0 {
-			return nil, fmt.Errorf("lunaroute: embeddings response index %d has an empty vector", item.Index)
+			return nil, fmt.Errorf("openai: embeddings response index %d has an empty vector", item.Index)
 		}
 		if dimensions == 0 {
 			dimensions = len(item.Embedding)
 		} else if len(item.Embedding) != dimensions {
-			return nil, fmt.Errorf("lunaroute: embeddings response index %d has dimension %d, want %d", item.Index, len(item.Embedding), dimensions)
+			return nil, fmt.Errorf("openai: embeddings response index %d has dimension %d, want %d", item.Index, len(item.Embedding), dimensions)
 		}
 		vectors[item.Index] = item.Embedding
 	}
@@ -81,7 +81,7 @@ func isInputTooLongError(err error) bool {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "input_too_long") || strings.Contains(msg, "max_input_tokens")
+	return strings.Contains(msg, "input_too_long") || strings.Contains(msg, "max_input_tokens") || strings.Contains(msg, "maximum context length") || strings.Contains(msg, "context_length_exceeded")
 }
 
 // shrinkLongestInputs trims the longest strings in inputs to half of the

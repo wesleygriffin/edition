@@ -160,7 +160,7 @@ func TestSavedURLWaitFalsePipelineEndToEnd(t *testing.T) {
 		Password:          "hunter2",
 		SessionSecret:     "app-saved-test-session-secret",
 		APIToken:          "ed_app_saved_e2e_token",
-		LunaRouteBaseURL:  "http://127.0.0.1:1",
+		OpenAIBaseURL:     "http://127.0.0.1:1",
 		EmbedModel:        "test-embed",
 		DeciderModel:      "test-decider",
 		LLMModel:          "test-llm",
@@ -168,7 +168,7 @@ func TestSavedURLWaitFalsePipelineEndToEnd(t *testing.T) {
 		Timezone:          "UTC",
 	},
 		WithDB(d),
-		WithLunaRouteClients(embedder, &appSavedDecider{}, &appSavedLLM{}),
+		WithOpenAIClients(embedder, &appSavedDecider{}, &appSavedLLM{}),
 	)
 	if err != nil {
 		t.Fatalf("app.New: %v", err)
@@ -434,7 +434,7 @@ func TestSavedRefetchEnqueuesFreshEmbed(t *testing.T) {
 		Password:          "hunter2",
 		SessionSecret:     "app-saved-test-session-secret",
 		APIToken:          "ed_app_refetch_e2e_token",
-		LunaRouteBaseURL:  "http://127.0.0.1:1",
+		OpenAIBaseURL:     "http://127.0.0.1:1",
 		EmbedModel:        "test-embed",
 		DeciderModel:      "test-decider",
 		LLMModel:          "test-llm",
@@ -442,7 +442,7 @@ func TestSavedRefetchEnqueuesFreshEmbed(t *testing.T) {
 		Timezone:          "UTC",
 	},
 		WithDB(d),
-		WithLunaRouteClients(embedder, &appSavedDecider{}, &appSavedLLM{}),
+		WithOpenAIClients(embedder, &appSavedDecider{}, &appSavedLLM{}),
 	)
 	if err != nil {
 		t.Fatalf("app.New: %v", err)
