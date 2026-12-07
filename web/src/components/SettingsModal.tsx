@@ -1,3 +1,4 @@
+import { IgnoreSettings } from './IgnoreRules'
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { APIToken, AuthStatus, CreateTokenResult, PasskeyRecord, PromptSetting } from '../api/types'
 import type { ReleaseNoteEntry } from '../lib/changelog'
@@ -690,6 +691,7 @@ export function SettingsModal({
             </div>
           </section>
 
+          <IgnoreSettings />
           <section aria-label="Reading" className="border-t border-border">
             <h3 className={headingClass}>Reading</h3>
             <div className="divide-y divide-border-subtle">

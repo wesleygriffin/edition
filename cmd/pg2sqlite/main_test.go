@@ -354,7 +354,8 @@ func TestCopySpecsMatchSQLiteSchema(t *testing.T) {
 	}
 
 	specs := copySpecs()
-	covered := make(map[string]bool, len(specs))
+	// Ignore rules and their match index are local to the SQLite fork.
+	covered := map[string]bool{"ignore_rules": true, "ignored_articles": true}
 	for _, spec := range specs {
 		if covered[spec.table] {
 			t.Errorf("copySpecs lists table %s twice", spec.table)

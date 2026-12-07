@@ -416,13 +416,27 @@ type topicBackfillPayload struct {
 	LookbackDays int   `json:"lookback_days"`
 }
 
-// registerHandlers installs every background pipeline handler on the queue.
-func (a *App) registerHandlers() {
-	a.Queue.Register(jobs.KindHydrate, func(ctx context.Context, payload []byte) error {
+// A rule may have been added after the poller queued this article.
+func (a *App) visibleArticleJob(run func(context.Context, articlePayload) error) func(context.Context, []byte) error {
+	return func(ctx context.Context, payload []byte) error {
 		var p articlePayload
 		if err := decodeJobPayload(payload, &p); err != nil {
 			return err
 		}
+		var ignored bool
+		if err := a.DB.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM ignored_articles WHERE id=?)", p.ArticleID).Scan(&ignored); err != nil {
+			return err
+		}
+		if ignored {
+			return nil
+		}
+		return run(ctx, p)
+	}
+}
+
+// registerHandlers installs every background pipeline handler on the queue.
+func (a *App) registerHandlers() {
+	a.Queue.Register(jobs.KindHydrate, a.visibleArticleJob(func(ctx context.Context, p articlePayload) error {
 		if err := a.Hydrator.HydrateArticle(ctx, p.ArticleID); err != nil {
 			return fmt.Errorf("hydrate article %d: %w", p.ArticleID, err)
 		}
@@ -435,24 +449,16 @@ func (a *App) registerHandlers() {
 			return fmt.Errorf("enqueue embed for article %d: %w", p.ArticleID, err)
 		}
 		return nil
-	})
+	}))
 
-	a.registerAIHandler(jobs.KindEmbed, func(ctx context.Context, payload []byte) error {
-		var p articlePayload
-		if err := decodeJobPayload(payload, &p); err != nil {
-			return err
-		}
+	a.registerAIHandler(jobs.KindEmbed, a.visibleArticleJob(func(ctx context.Context, p articlePayload) error {
 		if err := a.Embedder.EmbedArticle(ctx, p.ArticleID); err != nil {
 			return fmt.Errorf("embed article %d: %w", p.ArticleID, err)
 		}
 		return nil
-	})
+	}))
 
-	a.registerAIHandler(jobs.KindStoryCluster, func(ctx context.Context, payload []byte) error {
-		var p articlePayload
-		if err := decodeJobPayload(payload, &p); err != nil {
-			return err
-		}
+	a.registerAIHandler(jobs.KindStoryCluster, a.visibleArticleJob(func(ctx context.Context, p articlePayload) error {
 		if _, err := a.Clusterer.ClusterArticle(ctx, p.ArticleID); err != nil {
 			return fmt.Errorf("cluster article %d: %w", p.ArticleID, err)
 		}
@@ -460,12 +466,19 @@ func (a *App) registerHandlers() {
 			return fmt.Errorf("enqueue rank refresh after article %d: %w", p.ArticleID, err)
 		}
 		return nil
-	})
+	}))
 
 	a.registerAIHandler(jobs.KindClusterOverview, func(ctx context.Context, payload []byte) error {
 		var p clusterPayload
 		if err := decodeJobPayload(payload, &p); err != nil {
 			return err
+		}
+		var ignored bool
+		if err := a.DB.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM hidden_clusters WHERE id=?)", p.ClusterID).Scan(&ignored); err != nil {
+			return err
+		}
+		if ignored {
+			return nil
 		}
 		if err := a.Overviewer.GenerateOverview(ctx, p.ClusterID); err != nil {
 			return fmt.Errorf("generate overview for cluster %d: %w", p.ClusterID, err)
@@ -473,11 +486,7 @@ func (a *App) registerHandlers() {
 		return nil
 	})
 
-	a.registerAIHandler(jobs.KindTopicAssign, func(ctx context.Context, payload []byte) error {
-		var p articlePayload
-		if err := decodeJobPayload(payload, &p); err != nil {
-			return err
-		}
+	a.registerAIHandler(jobs.KindTopicAssign, a.visibleArticleJob(func(ctx context.Context, p articlePayload) error {
 		if err := a.Topics.AssignArticleTopics(ctx, p.ArticleID); err != nil {
 			return fmt.Errorf("assign topics to article %d: %w", p.ArticleID, err)
 		}
@@ -485,7 +494,7 @@ func (a *App) registerHandlers() {
 			return fmt.Errorf("enqueue rank refresh after article %d: %w", p.ArticleID, err)
 		}
 		return nil
-	})
+	}))
 
 	a.registerAIHandler(jobs.KindTopicDiscover, func(ctx context.Context, payload []byte) error {
 		var p topicDiscoverPayload

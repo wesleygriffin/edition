@@ -406,3 +406,16 @@ describe('offlineStore', () => {
     expect((await store.loadArticle(99))?.id).toBe(99)
   })
 })
+
+it('evicts ignored articles and stale stream pages on a rule change', async () => {
+  const store = createMemoryOfflineStore()
+  await store.saveArticles([makeArticle(10), makeArticle(11)])
+  await store.saveStream('old', { items: [], has_more: false })
+  await store.applySyncSnapshot({
+    server_time: new Date().toISOString(), full: true, sidebar: null,
+    active_cluster_ids: [], clusters: [], articles: [], ignored_ids: [10],
+  })
+  expect(await store.loadArticle(10)).toBeNull()
+  expect((await store.loadArticle(11))?.id).toBe(11)
+  expect(await store.loadStream('old')).toBeNull()
+})

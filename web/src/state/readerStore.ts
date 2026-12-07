@@ -132,6 +132,7 @@ export interface ReaderStore {
   syncing: boolean
   syncPhase: SyncPhase
   syncMeta: SyncMeta | null
+  refreshIgnoreRules: () => Promise<void>
   syncNow: () => Promise<void>
 }
 
@@ -2471,6 +2472,11 @@ export function useReaderStore(
     syncing,
     syncPhase,
     syncMeta,
+    refreshIgnoreRules: async () => {
+      previousCoverageRef.current = {}
+      setPreviousCoverageByKey({})
+      await syncNow()
+    },
     syncNow,
   }
 }

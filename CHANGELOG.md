@@ -2,7 +2,10 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
-## 2026-12-06: OpenAI support
+## 2026-12-06: OpenAI support and ignore rules
+
+### Added
+- **Ignore articles and keywords:** Choose Ignore on an article to hide it or filter a phrase in one feed or all feeds. Manage rules in Settings under Reading. Saved articles and previously published editions stay intact.
 
 ### Changed
 - **OpenAI in this fork:** Set `OPENAI_API_KEY` to enable embeddings, story grouping, topics, previous coverage, and briefings. Feed reading still works without a key.

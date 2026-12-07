@@ -82,7 +82,7 @@ func (g *OverviewGenerator) GenerateOverview(ctx context.Context, clusterID int6
 		SELECT f.title, a.published_at, a.title, a.url,
 			COALESCE(a.content_text, ''), COALESCE(a.extracted_text, '')
 		FROM story_cluster_articles sca
-		JOIN articles a ON a.id = sca.article_id
+		JOIN visible_articles a ON a.id = sca.article_id
 		JOIN feeds f ON f.id = a.feed_id
 		WHERE sca.cluster_id = ?
 		ORDER BY a.published_at ASC, a.id ASC`, clusterID)

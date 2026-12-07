@@ -70,7 +70,7 @@ type TopicUpdate struct {
 func (s *TopicService) ListTopics(ctx context.Context) ([]model.Topic, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT id, slug, name, description, source, prompt, status, created_at, updated_at
-		FROM topics
+		FROM visible_topics
 		WHERE status = 'active'
 		ORDER BY (source = 'manual') DESC, lower(name), id`)
 	if err != nil {

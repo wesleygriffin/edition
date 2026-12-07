@@ -1034,3 +1034,33 @@ func TestPollerFailureSkipsUnsubscribedFeed(t *testing.T) {
 		t.Errorf("last_polled_at after in-flight unsubscribe = %v, want NULL", state.lastPolledAt)
 	}
 }
+
+func TestIgnoredFeedItemSkipsProcessing(t *testing.T) {
+	ctx := context.Background()
+	d := db.NewTestDB(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/rss+xml")
+		fmt.Fprint(w, `<rss version="2.0"><channel><title>News</title><item><title>Coupon codes</title><guid>offer</guid></item><item><title>Reporting</title><guid>news</guid></item></channel></rss>`)
+	}))
+	defer srv.Close()
+	var feedID int64
+	if err := d.WriteQueryRow(ctx, "INSERT INTO feeds(url,title) VALUES (?, 'News') RETURNING id", srv.URL).Scan(&feedID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(ctx, "INSERT INTO ignore_rules(phrase,feed_id) VALUES ('coupon',?)", feedID); err != nil {
+		t.Fatal(err)
+	}
+	queue := &pollerTestEnqueuer{}
+	if err := NewPoller(d, srv.Client(), queue, 1).PollFeedNow(ctx, feedID); err != nil {
+		t.Fatal(err)
+	}
+	rows := pollerTestLoadArticles(t, d, feedID)
+	if len(rows) != 2 {
+		t.Fatal("ignored source must remain recoverable")
+	}
+	keep := pollerTestFindArticle(t, rows, "news")
+	jobs := queue.snapshot()
+	if len(jobs) != 1 || !strings.HasSuffix(jobs[0].dedupeKey, fmt.Sprintf(":%d", keep.id)) {
+		t.Fatalf("unexpected jobs: %+v", jobs)
+	}
+}

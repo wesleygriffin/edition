@@ -51,7 +51,7 @@ const feedSelect = `
 	       coalesce(f.etag, ''), coalesce(f.last_modified, ''),
 	       f.poll_interval_sec, f.next_poll_at, f.last_polled_at,
 	       coalesce(f.last_error, ''), f.error_count, f.paused, f.freshrss_id,
-	       (SELECT count(*) FROM articles a WHERE a.feed_id = f.id AND NOT a.is_read)
+	       (SELECT count(*) FROM visible_articles a WHERE a.feed_id = f.id AND NOT a.is_read)
 	FROM feeds f
 	LEFT JOIN categories c ON c.id = f.category_id`
 

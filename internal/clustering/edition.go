@@ -44,7 +44,7 @@ var (
 
 const editionActiveTopicExistsSQL = `EXISTS (
 	SELECT 1
-	FROM topics t
+	FROM visible_topics t
 	LEFT JOIN feedback f ON f.target_type = 'topic' AND f.target_id = t.id
 	WHERE t.status = 'active' AND COALESCE(f.value, 0) <> -1
 )`
@@ -211,7 +211,7 @@ func (g *EditionGenerator) HasNewArticlesSinceLatest(ctx context.Context) (bool,
 		err = g.db.QueryRow(ctx, `
 			SELECT EXISTS (
 				SELECT 1
-				FROM articles a
+				FROM visible_articles a
 				JOIN feeds f ON f.id = a.feed_id
 				WHERE a.published_at >= ? AND f.kind != 'manual' AND f.unsubscribed_at IS NULL
 			) AND `+editionActiveTopicExistsSQL, db.FormatTime(cutoff)).Scan(&hasNew)
@@ -219,7 +219,7 @@ func (g *EditionGenerator) HasNewArticlesSinceLatest(ctx context.Context) (bool,
 		err = g.db.QueryRow(ctx, `
 			SELECT EXISTS (
 				SELECT 1
-				FROM articles a
+				FROM visible_articles a
 				JOIN feeds f ON f.id = a.feed_id
 				WHERE a.published_at > ? AND f.kind != 'manual' AND f.unsubscribed_at IS NULL
 			) AND `+editionActiveTopicExistsSQL, db.FormatTime(latest)).Scan(&hasNew)
@@ -277,30 +277,30 @@ func (g *EditionGenerator) loadEditionTopics(ctx context.Context) ([]editionTopi
 			COALESCE(f.value, 0),
 			((
 				SELECT count(*)
-				FROM story_clusters sc
+				FROM visible_story_clusters sc
 				WHERE EXISTS (
 					SELECT 1
-					FROM story_cluster_articles sca
-					JOIN articles a ON a.id = sca.article_id
+					FROM visible_story_cluster_articles sca
+					JOIN visible_articles a ON a.id = sca.article_id
 					WHERE sca.cluster_id = sc.id AND a.is_read = 0
 				)
 				AND EXISTS (
 					SELECT 1
-					FROM story_cluster_articles sca
+					FROM visible_story_cluster_articles sca
 					JOIN article_topics at ON at.article_id = sca.article_id
 					WHERE sca.cluster_id = sc.id AND at.topic_id = t.id
 				)
 			) + (
 				SELECT count(*)
-				FROM articles a
+				FROM visible_articles a
 				JOIN feeds f ON f.id = a.feed_id
 				WHERE a.is_read = 0
 					AND f.kind != 'manual'
 					AND f.unsubscribed_at IS NULL
-					AND NOT EXISTS (SELECT 1 FROM story_cluster_articles sca WHERE sca.article_id = a.id)
+					AND NOT EXISTS (SELECT 1 FROM visible_story_cluster_articles sca WHERE sca.article_id = a.id)
 					AND EXISTS (SELECT 1 FROM article_topics at WHERE at.article_id = a.id AND at.topic_id = t.id)
 			)) AS unread_count
-		FROM topics t
+		FROM visible_topics t
 		LEFT JOIN feedback f ON f.target_type = 'topic' AND f.target_id = t.id
 		WHERE t.status = 'active' AND COALESCE(f.value, 0) <> -1`)
 	if err != nil {
@@ -374,12 +374,12 @@ func (g *EditionGenerator) loadTopicStoriesInWindow(ctx context.Context, topicID
 	clusterRows, err := g.db.Query(ctx, `
 		SELECT sc.id, sc.headline, sc.last_published_at, COALESCE(sc.overview_md, ''),
 			sc.distinct_feed_count, COALESCE(cf.value, 0)
-		FROM story_clusters sc
+		FROM visible_story_clusters sc
 		LEFT JOIN feedback cf ON cf.target_type = 'cluster' AND cf.target_id = sc.id
 		WHERE sc.last_published_at >= ? AND sc.last_published_at < ?
 			AND EXISTS (
 				SELECT 1
-				FROM story_cluster_articles sca
+				FROM visible_story_cluster_articles sca
 				JOIN article_topics at ON at.article_id = sca.article_id
 				WHERE sca.cluster_id = sc.id AND at.topic_id = ?
 			)
@@ -435,7 +435,7 @@ func (g *EditionGenerator) loadTopicStoriesInWindow(ctx context.Context, topicID
 		SELECT a.id, f.title, a.title, a.url, a.published_at,
 			COALESCE(a.content_text, ''), COALESCE(a.extracted_text, ''),
 			COALESCE(fb.value, s.affinity_score, 0)
-		FROM articles a
+		FROM visible_articles a
 		JOIN feeds f ON f.id = a.feed_id
 		JOIN article_topics at ON at.article_id = a.id AND at.topic_id = ?
 		LEFT JOIN article_scores s ON s.article_id = a.id
@@ -443,7 +443,7 @@ func (g *EditionGenerator) loadTopicStoriesInWindow(ctx context.Context, topicID
 		WHERE a.published_at >= ? AND a.published_at < ?
 			AND f.kind != 'manual'
 			AND f.unsubscribed_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM story_cluster_articles sca WHERE sca.article_id = a.id)
+			AND NOT EXISTS (SELECT 1 FROM visible_story_cluster_articles sca WHERE sca.article_id = a.id)
 		ORDER BY a.published_at DESC, a.id DESC
 		LIMIT ?`, topicID, db.FormatTime(start), db.FormatTime(end), editionCandidateLimit)
 	if err != nil {
@@ -505,8 +505,8 @@ func (g *EditionGenerator) loadEditionClusterMembers(ctx context.Context, cluste
 	rows, err := g.db.Query(ctx, `
 		SELECT sca.cluster_id, a.id, f.title, a.title, a.url, a.published_at,
 			COALESCE(a.content_text, ''), COALESCE(a.extracted_text, '')
-		FROM story_cluster_articles sca
-		JOIN articles a ON a.id = sca.article_id
+		FROM visible_story_cluster_articles sca
+		JOIN visible_articles a ON a.id = sca.article_id
 		JOIN feeds f ON f.id = a.feed_id
 		WHERE sca.cluster_id IN (SELECT value FROM json_each(?))
 			AND f.kind != 'manual'

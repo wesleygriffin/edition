@@ -147,7 +147,7 @@ func (e *ArticleEmbedder) EmbedArchiveBatch(ctx context.Context, batchSize int) 
 
 	rows, err := e.db.Query(ctx, `
 		SELECT a.id, a.title, COALESCE(a.content_text, ''), COALESCE(a.extracted_text, '')
-		FROM articles a
+		FROM visible_articles a
 		LEFT JOIN article_embeddings e
 			ON e.article_id = a.id AND e.model = ?
 		WHERE e.article_id IS NULL

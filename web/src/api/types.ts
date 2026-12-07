@@ -351,6 +351,7 @@ export interface SyncCluster {
 }
 
 export interface SyncSnapshot {
+  ignored_ids?: number[]
   server_time: string
   full: boolean
   sidebar: SidebarData | null

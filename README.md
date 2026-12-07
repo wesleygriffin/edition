@@ -57,6 +57,14 @@ Built as a single static Go binary with an embedded React and TypeScript web app
   </tr>
 </table>
 
+## Ignore rules
+
+Choose **Ignore** on an article or an individual source in a story. Hide just that article, or select a phrase and limit it to a feed if desired. **Settings → Reading → Ignored keywords and articles** lets you add and remove rules. Changes apply to existing and future posts across devices after sync.
+
+Phrases match literal substrings in titles and URLs, ignoring ASCII capitalization. An all-feed phrase also hides automatic topics whose names match. Saved articles are exempt. When a story contains a hidden source, its remaining articles appear individually. Removing a rule restores matching articles with their read state intact. New matches stay in the database and skip normal AI processing while hidden.
+
+Published editions remain historical snapshots. Refresh the Front Page to generate a new briefing with the current rules.
+
 ## Architecture
 
 Edition runs a SQLite-backed job queue inside the server process. A serialized single writer and concurrent readers share one WAL-mode database file. Incoming articles flow through readability extraction, embedding, event clustering, neutral briefing generation, topic classification, dated Front Page synthesis, and affinity ranking:

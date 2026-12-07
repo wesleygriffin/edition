@@ -1,3 +1,4 @@
+import { IgnoreButton } from './IgnoreRules'
 import type { JSX } from 'react'
 import type { Article } from '../api/types'
 import { articleExcerpt, formatAge } from '../lib/format'
@@ -99,6 +100,7 @@ export function SubArticleRow({
             ) : null}
           </button>
           <div className="flex shrink-0 items-center gap-0.5">
+            {!display.is_saved && <IgnoreButton article={{ id: display.id, title: display.title, feedId: display.feed_id }} />}
             <button
               type="button"
               aria-label={display.is_saved ? 'Unsave' : 'Save'}

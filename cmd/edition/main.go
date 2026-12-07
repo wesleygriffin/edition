@@ -418,7 +418,7 @@ func runRecluster(args []string, stdout, stderr io.Writer) int {
 			           SELECT 1 FROM article_embeddings e
 			           WHERE e.article_id = a.id AND e.model = ?
 			       )
-			FROM articles a
+			FROM visible_articles a
 			WHERE a.published_at >= ?
 			ORDER BY a.id`,
 			cfg.EmbedModel,

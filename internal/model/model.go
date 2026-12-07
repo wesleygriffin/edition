@@ -381,6 +381,7 @@ type SyncCluster struct {
 // SyncSnapshot is the full or incremental delta payload returned by GET /api/sync
 // to keep a PWA's local IndexedDB reading library up to date.
 type SyncSnapshot struct {
+	IgnoredIDs       *[]int64      `json:"ignored_ids,omitempty"`
 	ServerTime       time.Time     `json:"server_time"`
 	Full             bool          `json:"full"`
 	Sidebar          *SidebarData  `json:"sidebar"`

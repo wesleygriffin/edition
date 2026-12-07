@@ -1,3 +1,4 @@
+import { IgnoreButton } from './IgnoreRules'
 import { useEffect, useId, useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 import type {
@@ -777,6 +778,10 @@ export function StoryCard({
               <span>{isItemSaved ? 'Saved' : 'Save'}</span>
             </button>
           ) : null}
+
+          {item.kind === 'article' && !isItemSaved && item.feed_kind !== 'manual' && (
+            <IgnoreButton className={actionButtonClass} article={{ id: item.id, title: item.headline, feedId: item.feed_id }} />
+          )}
 
           {item.kind === 'cluster' && sourceCount > 0 ? (
             <button

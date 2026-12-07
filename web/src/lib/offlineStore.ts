@@ -313,6 +313,11 @@ export function createMemoryOfflineStore(): OfflineStore {
       if (snapshot.latest_edition) {
         latestEdition = snapshot.latest_edition
       }
+      if (snapshot.ignored_ids) {
+        streams.clear()
+        previousCoverage.clear()
+        for (const id of snapshot.ignored_ids) articles.delete(id)
+      }
       if (snapshot.full) {
         clusters.clear()
       }
@@ -752,6 +757,11 @@ export function createIndexedDBOfflineStore(): OfflineStore {
           })
         }
 
+        if (snapshot.ignored_ids) {
+          tx.objectStore('streams').clear()
+          metaStore.delete('previous_coverage')
+          for (const id of snapshot.ignored_ids) articleStore.delete(id)
+        }
         if (snapshot.full) {
           clusterStore.clear()
         } else {
@@ -827,7 +837,7 @@ export function createIndexedDBOfflineStore(): OfflineStore {
           articleCount: retainedArticles.length - evictIDs.length,
           clusterCount: allClusters.length,
         }
-        metaStore.put({ key: 'sync_meta', value: nextMeta, updatedAt: now })
+        metaStore.put({ key: 'sync_meta', value: nextMeta, updatedAt: now, handlesIgnoreRules: true })
         await txDone(tx)
         return nextMeta
       }, fallback)
@@ -837,8 +847,10 @@ export function createIndexedDBOfflineStore(): OfflineStore {
         const tx = db.transaction('meta', 'readonly')
         const row = (await requestPromise(
           tx.objectStore('meta').get('sync_meta'),
-        )) as { value?: SyncMeta } | undefined
-        return row?.value ?? null
+        )) as { value?: SyncMeta; handlesIgnoreRules?: boolean } | undefined
+        // Older clients could advance the cursor without evicting hidden posts.
+        // Request one full snapshot after upgrading, preserving the outbox.
+        return row?.handlesIgnoreRules ? row.value ?? null : null
       }, null)
     },
     loadCorpus() {

@@ -19,6 +19,7 @@ import { MobileTabBar } from './components/MobileTabBar'
 import { PasskeyPromptModal } from './components/PasskeyPromptModal'
 import { QuickSwitcher } from './components/QuickSwitcher'
 import { SaveUrlBar } from './components/SaveUrlBar'
+import { IgnoreContext, IgnoreDialog, type IgnoreTarget } from './components/IgnoreRules'
 import { SettingsModal } from './components/SettingsModal'
 import { SetupScreen } from './components/SetupScreen'
 import { ShortcutsModal } from './components/ShortcutsModal'
@@ -261,6 +262,7 @@ function Reader({
     ReadonlySet<number>
   >(new Set<number>())
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [ignoreTarget, setIgnoreTarget] = useState<IgnoreTarget | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false)
   const [feedManagerOpen, setFeedManagerOpen] = useState(false)
@@ -903,6 +905,7 @@ function Reader({
 
   useKeyboardNav({
     enabled:
+      !ignoreTarget &&
       !feedManagerOpen &&
       !topicManagerOpen &&
       !shortcutsOpen &&
@@ -1127,6 +1130,13 @@ function Reader({
   }
 
   return (
+    <IgnoreContext.Provider value={{
+      feeds: store.sidebar?.feeds ?? [],
+      open: setIgnoreTarget,
+      refresh: store.refreshIgnoreRules,
+      offline: store.isOffline,
+    }}>
+    {ignoreTarget && <IgnoreDialog article={ignoreTarget} close={() => setIgnoreTarget(null)} />}
     <div
       className="edition-app-shell edition-reader-shell flex bg-canvas text-ink"
       data-duo-gutter={gutterSide ?? undefined}
@@ -1968,5 +1978,6 @@ function Reader({
         </div>
       ) : null}
     </div>
+    </IgnoreContext.Provider>
   )
 }

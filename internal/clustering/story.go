@@ -183,7 +183,7 @@ func (c *StoryClusterer) loadArticle(ctx context.Context, articleID int64) (stor
 	err := c.db.QueryRow(ctx, `
 		SELECT a.feed_id, a.title, a.url, COALESCE(a.canonical_url, ''), a.linked_urls,
 			COALESCE(a.content_text, ''), COALESCE(a.extracted_text, ''), a.published_at
-		FROM articles a
+		FROM visible_articles a
 		JOIN feeds f ON f.id = a.feed_id
 		WHERE a.id = ? AND f.kind != 'manual'`, articleID).Scan(
 		&article.feedID,
@@ -248,7 +248,7 @@ func (c *StoryClusterer) linkCandidates(ctx context.Context, article storyEmbedd
 			COALESCE(f.url, ''),
 			COALESCE(sc.headline, ''), COALESCE(sca.cluster_id, 0),
 			e.embedding
-		FROM articles a
+		FROM visible_articles a
 		JOIN feeds f ON f.id = a.feed_id
 		LEFT JOIN story_cluster_articles sca ON sca.article_id = a.id
 		LEFT JOIN story_clusters sc ON sc.id = sca.cluster_id
@@ -256,6 +256,7 @@ func (c *StoryClusterer) linkCandidates(ctx context.Context, article storyEmbedd
 			ON e.article_id = a.id AND e.model = ? AND e.dims = ?
 		WHERE a.id <> ?
 			AND f.kind != 'manual'
+			AND (sca.cluster_id IS NULL OR sca.cluster_id NOT IN (SELECT id FROM hidden_clusters))
 			AND a.published_at >= ? AND a.published_at <= ?
 			AND (
 				(? <> '' AND (a.canonical_url = ? OR EXISTS (
@@ -335,7 +336,7 @@ func (c *StoryClusterer) linkCandidates(ctx context.Context, article storyEmbedd
 func (c *StoryClusterer) vectorClusterCandidates(ctx context.Context, article storyEmbeddedArticle, windowStart, windowEnd time.Time) ([]storyCandidate, error) {
 	rows, err := c.db.Query(ctx, `
 		SELECT id, centroid
-		FROM story_clusters
+		FROM visible_story_clusters
 		WHERE embedding_model = ?
 			AND centroid_dims = ?
 			AND centroid IS NOT NULL
@@ -412,7 +413,7 @@ func (c *StoryClusterer) vectorClusterCandidates(ctx context.Context, article st
 			COALESCE(a.feed_id, 0), COALESCE(a.published_at, sc.last_published_at),
 			COALESCE(a.content_text, ''), COALESCE(a.extracted_text, ''),
 			COALESCE(f.url, '')
-		FROM story_clusters sc
+		FROM visible_story_clusters sc
 		LEFT JOIN articles a ON a.id = (
 			SELECT sca.article_id
 			FROM story_cluster_articles sca
@@ -527,7 +528,7 @@ func (c *StoryClusterer) vectorArticleCandidates(ctx context.Context, article st
 		SELECT a.id, a.title, a.url, a.feed_id, a.published_at,
 			COALESCE(a.content_text, ''), COALESCE(a.extracted_text, ''),
 			COALESCE(f.url, ''), e.embedding
-		FROM articles a
+		FROM visible_articles a
 		JOIN feeds f ON f.id = a.feed_id
 		JOIN article_embeddings e ON e.article_id = a.id AND e.model = ?
 		WHERE a.id IN (SELECT value FROM json_each(?))
@@ -729,7 +730,7 @@ func (c *StoryClusterer) attachToCluster(ctx context.Context, candidate storyCan
 	)
 	err = tx.QueryRow(ctx, `
 		SELECT article_count, overview_article_count, centroid
-		FROM story_clusters
+		FROM visible_story_clusters
 		WHERE id = ?`, candidate.id).Scan(&articleCount, &overviewArticleCount, &centroidBlob)
 	if errors.Is(err, db.ErrNoRows) {
 		return 0, 0, 0, fmt.Errorf("cluster %d no longer exists", candidate.id)

@@ -39,17 +39,17 @@ func (s *StreamService) WithEditions(editions *EditionService) *StreamService {
 
 const sidebarAllUnreadSQL = `
 SELECT (
-	(SELECT count(*) FROM story_clusters sc
+	(SELECT count(*) FROM visible_story_clusters sc
 	 WHERE EXISTS (
 		SELECT 1
-		FROM story_cluster_articles sca
-		JOIN articles a ON a.id = sca.article_id
+		FROM visible_story_cluster_articles sca
+		JOIN visible_articles a ON a.id = sca.article_id
 		WHERE sca.cluster_id = sc.id AND NOT a.is_read
 	 ))
-	+ (SELECT count(*) FROM articles a
+	+ (SELECT count(*) FROM visible_articles a
 	   WHERE NOT a.is_read
 	     AND a.feed_id NOT IN (SELECT id FROM feeds WHERE kind = 'manual')
-	     AND NOT EXISTS (SELECT 1 FROM story_cluster_articles sca WHERE sca.article_id = a.id))
+	     AND NOT EXISTS (SELECT 1 FROM visible_story_cluster_articles sca WHERE sca.article_id = a.id))
 )`
 
 const sidebarTopicsSQL = `
@@ -57,34 +57,34 @@ SELECT t.id, t.slug, t.name, t.description, t.source, t.prompt,
 	COALESCE(f.value, 0) AS feedback_value,
 	((
 		SELECT count(*)
-		FROM story_clusters sc
+		FROM visible_story_clusters sc
 		WHERE EXISTS (
 			SELECT 1
-			FROM story_cluster_articles sca
-			JOIN articles a ON a.id = sca.article_id
+			FROM visible_story_cluster_articles sca
+			JOIN visible_articles a ON a.id = sca.article_id
 			WHERE sca.cluster_id = sc.id AND NOT a.is_read
 		)
 		AND EXISTS (
 			SELECT 1
-			FROM story_cluster_articles sca
+			FROM visible_story_cluster_articles sca
 			JOIN article_topics at ON at.article_id = sca.article_id
 			WHERE sca.cluster_id = sc.id AND at.topic_id = t.id
 		)
 	) + (
 		SELECT count(*)
-		FROM articles a
+		FROM visible_articles a
 		WHERE NOT a.is_read
 			AND a.feed_id NOT IN (SELECT id FROM feeds WHERE kind = 'manual')
-			AND NOT EXISTS (SELECT 1 FROM story_cluster_articles sca WHERE sca.article_id = a.id)
+			AND NOT EXISTS (SELECT 1 FROM visible_story_cluster_articles sca WHERE sca.article_id = a.id)
 			AND EXISTS (SELECT 1 FROM article_topics at WHERE at.article_id = a.id AND at.topic_id = t.id)
 	)) AS unread_count
-FROM topics t
+FROM visible_topics t
 LEFT JOIN feedback f ON f.target_type = 'topic' AND f.target_id = t.id
 WHERE t.status = 'active'`
 
 const sidebarFeedsSQL = `
 SELECT f.id, f.kind, f.title, f.url, f.category_id, COALESCE(c.name, ''),
-	(SELECT count(*) FROM articles a WHERE a.feed_id = f.id AND NOT a.is_read),
+	(SELECT count(*) FROM visible_articles a WHERE a.feed_id = f.id AND NOT a.is_read),
 	COALESCE(f.last_error, ''), f.error_count, f.paused
 FROM feeds f
 LEFT JOIN categories c ON c.id = f.category_id
@@ -104,12 +104,12 @@ func (s *StreamService) GetSidebar(ctx context.Context) (*model.SidebarData, err
 		return nil, fmt.Errorf("count sidebar all-unread: %w", err)
 	}
 	if err := s.db.QueryRow(ctx,
-		`SELECT count(*) FROM articles WHERE is_saved = true AND is_read = false`).
+		`SELECT count(*) FROM visible_articles WHERE is_saved = true AND is_read = false`).
 		Scan(&data.SavedCount); err != nil {
 		return nil, fmt.Errorf("count unread saved articles: %w", err)
 	}
 	if err := s.db.QueryRow(ctx,
-		`SELECT count(*) FROM articles WHERE is_saved = true`).
+		`SELECT count(*) FROM visible_articles WHERE is_saved = true`).
 		Scan(&data.SavedTotal); err != nil {
 		return nil, fmt.Errorf("count saved articles: %w", err)
 	}
@@ -479,7 +479,7 @@ const articleColumns = `a.id, a.feed_id, ` + feedTitleColumn + `, f.kind, a.guid
 	COALESCE(s.is_dimmed, false) OR COALESCE(fb.value = -1, false)`
 
 const articleJoins = `
-FROM articles a
+FROM visible_articles a
 JOIN feeds f ON f.id = a.feed_id
 LEFT JOIN article_scores s ON s.article_id = a.id
 LEFT JOIN feedback fb ON fb.target_type = 'article' AND fb.target_id = a.id`
@@ -619,7 +619,7 @@ func articleConditions(builder *statementBuilder, q model.StreamQuery) []string 
 	case "all", "topic":
 		conditions = append(conditions,
 			"f.kind != 'manual'",
-			`NOT EXISTS (SELECT 1 FROM story_cluster_articles sca WHERE sca.article_id = a.id)`)
+			`NOT EXISTS (SELECT 1 FROM visible_story_cluster_articles sca WHERE sca.article_id = a.id)`)
 	case "feed":
 		conditions = append(conditions, "f.kind != 'manual'", "a.feed_id = "+builder.arg(q.ScopeID))
 	case "saved":
@@ -802,7 +802,7 @@ func (s *StreamService) hydrateLeadImages(ctx context.Context, items []model.Str
 
 	rows, err := s.db.Query(ctx,
 		`SELECT id, url, COALESCE(content_html, ''), COALESCE(extracted_html, ''), COALESCE(source_meta, 'null')
-FROM articles WHERE id IN (SELECT value FROM json_each(?))`, db.JSONInt64s(articleIDs))
+FROM visible_articles WHERE id IN (SELECT value FROM json_each(?))`, db.JSONInt64s(articleIDs))
 	if err != nil {
 		return fmt.Errorf("query lead images: %w", err)
 	}
@@ -852,8 +852,8 @@ func leadImageURL(articleURL, contentHTML, extractedHTML string) string {
 
 const clusterHasUnreadMemberSQL = `EXISTS (
 	SELECT 1
-	FROM story_cluster_articles m
-	JOIN articles ma ON ma.id = m.article_id
+	FROM visible_story_cluster_articles m
+	JOIN visible_articles ma ON ma.id = m.article_id
 	WHERE m.cluster_id = sc.id AND NOT ma.is_read
 )`
 
@@ -876,12 +876,12 @@ func (s *StreamService) loadClusterEntries(ctx context.Context, q model.StreamQu
 			conditions = append(conditions, clusterHasUnreadMemberSQL)
 		} else {
 			conditions = append(conditions,
-				`EXISTS (SELECT 1 FROM story_cluster_articles m WHERE m.cluster_id = sc.id)`)
+				`EXISTS (SELECT 1 FROM visible_story_cluster_articles m WHERE m.cluster_id = sc.id)`)
 		}
 	case "topic":
 		conditions = append(conditions, `EXISTS (
 			SELECT 1
-			FROM story_cluster_articles m
+			FROM visible_story_cluster_articles m
 			JOIN article_topics mt ON mt.article_id = m.article_id
 			WHERE m.cluster_id = sc.id AND mt.topic_id = `+builder.arg(q.ScopeID)+`
 		)`)
@@ -893,8 +893,8 @@ func (s *StreamService) loadClusterEntries(ctx context.Context, q model.StreamQu
 		if fts := db.FormatFTSQuery(q.Query); fts != "" {
 			conditions = append(conditions, `EXISTS (
 				SELECT 1
-				FROM story_cluster_articles m
-				JOIN articles ma ON ma.id = m.article_id
+				FROM visible_story_cluster_articles m
+				JOIN visible_articles ma ON ma.id = m.article_id
 				WHERE m.cluster_id = sc.id
 				  AND ma.id IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH `+builder.arg(fts)+`)
 			)`)
@@ -905,7 +905,7 @@ func (s *StreamService) loadClusterEntries(ctx context.Context, q model.StreamQu
 
 	sql := `SELECT sc.id, sc.headline, COALESCE(sc.overview_html, ''), sc.last_published_at,
 	COALESCE(cf.value, 0)
-FROM story_clusters sc
+FROM visible_story_clusters sc
 LEFT JOIN feedback cf ON cf.target_type = 'cluster' AND cf.target_id = sc.id
 WHERE ` + strings.Join(conditions, "\n  AND ")
 
@@ -960,8 +960,8 @@ func (s *StreamService) loadClusterMembers(ctx context.Context, clusterIDs []int
 
 	rows, err := s.db.Query(ctx, `SELECT sca.cluster_id, `+streamArticleColumns+`,
 	COALESCE(length(NULLIF(a.extracted_text, '')), length(a.content_text), 0)
-FROM story_cluster_articles sca
-JOIN articles a ON a.id = sca.article_id
+FROM visible_story_cluster_articles sca
+JOIN visible_articles a ON a.id = sca.article_id
 JOIN feeds f ON f.id = a.feed_id
 LEFT JOIN article_scores s ON s.article_id = a.id
 LEFT JOIN feedback fb ON fb.target_type = 'article' AND fb.target_id = a.id
@@ -1100,7 +1100,7 @@ func (s *StreamService) loadArticleTopics(ctx context.Context, articleIDs []int6
 	rows, err := s.db.Query(ctx, `
 		SELECT at.article_id, t.id, t.slug, t.name, at.confidence
 		FROM article_topics at
-		JOIN topics t ON t.id = at.topic_id
+		JOIN visible_topics t ON t.id = at.topic_id
 		WHERE at.article_id IN (SELECT value FROM json_each(?))
 		ORDER BY at.article_id, at.confidence DESC, t.name ASC, t.id ASC`, db.JSONInt64s(articleIDs))
 	if err != nil {

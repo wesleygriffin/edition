@@ -292,7 +292,7 @@ func (m *TopicManager) topicLoadRecentArticles(ctx context.Context, modelName st
 	rows, err := m.db.Query(ctx,
 		`SELECT e.article_id, a.title, e.dims, e.embedding
 		 FROM article_embeddings e
-		 JOIN articles a ON a.id = e.article_id
+		 JOIN visible_articles a ON a.id = e.article_id
 		 JOIN feeds f ON f.id = a.feed_id
 		 WHERE e.model = ?
 		   AND f.kind != 'manual'
@@ -340,7 +340,7 @@ func (m *TopicManager) topicLoadRecentArticles(ctx context.Context, modelName st
 
 func (m *TopicManager) topicLoadActiveTopics(ctx context.Context) ([]topicExistingTopic, error) {
 	rows, err := m.db.Query(ctx,
-		`SELECT slug, name, description FROM topics WHERE status = 'active' AND source = 'auto' ORDER BY slug`)
+		`SELECT slug, name, description FROM visible_topics WHERE status = 'active' AND source = 'auto' ORDER BY slug`)
 	if err != nil {
 		return nil, fmt.Errorf("load active topics: %w", err)
 	}
@@ -495,7 +495,7 @@ func (m *TopicManager) topicLoadCandidates(ctx context.Context, articleVector []
 	if len(articleVector) > 0 {
 		rows, err := m.db.Query(ctx,
 			`SELECT id, slug, name, description, centroid
-			 FROM topics
+			 FROM visible_topics
 			 WHERE status = 'active'
 			   AND source = 'auto'
 			   AND embedding_model = ?
@@ -553,7 +553,7 @@ func (m *TopicManager) topicLoadCandidates(ctx context.Context, articleVector []
 	// dropped by vector similarity cutoffs or missing centroids.
 	manualRows, err := m.db.Query(ctx,
 		`SELECT id, slug, name, description, prompt
-		 FROM topics
+		 FROM visible_topics
 		 WHERE status = 'active' AND source = 'manual'
 		 ORDER BY id`)
 	if err != nil {
@@ -638,7 +638,7 @@ func (m *TopicManager) topicLoadArticle(ctx context.Context, articleID int64) (t
 	var blob []byte
 	err = m.db.QueryRow(ctx,
 		`SELECT a.title, coalesce(a.content_text, ''), coalesce(a.extracted_text, ''), e.embedding
-		 FROM articles a
+		 FROM visible_articles a
 		 LEFT JOIN article_embeddings e ON e.article_id = a.id AND e.model = ?
 		 WHERE a.id = ?`,
 		m.cfg.EmbedModel, articleID).Scan(&title, &contentText, &extractedText, &blob)
@@ -790,7 +790,7 @@ func (m *TopicManager) BackfillTopic(ctx context.Context, topicID int64, lookbac
 	var candidate topicCandidate
 	err := m.db.QueryRow(ctx, `
 		SELECT id, slug, name, description, source, prompt
-		FROM topics
+		FROM visible_topics
 		WHERE id = ? AND status = 'active'`, topicID).
 		Scan(&candidate.ID, &candidate.Slug, &candidate.Name, &candidate.Description, &candidate.Source, &candidate.Prompt)
 	if errors.Is(err, db.ErrNoRows) {
@@ -803,7 +803,7 @@ func (m *TopicManager) BackfillTopic(ctx context.Context, topicID int64, lookbac
 	cutoff := time.Now().UTC().Add(-time.Duration(lookbackDays) * 24 * time.Hour)
 	rows, err := m.db.Query(ctx, `
 		SELECT a.id, a.title, coalesce(a.content_text, ''), coalesce(a.extracted_text, '')
-		FROM articles a
+		FROM visible_articles a
 		JOIN feeds f ON f.id = a.feed_id
 		WHERE a.published_at >= ? AND f.kind != 'manual'
 		ORDER BY a.published_at DESC, a.id DESC
@@ -853,7 +853,7 @@ func (m *TopicManager) BackfillTopic(ctx context.Context, topicID int64, lookbac
 	// article_topics inserts.
 	var lockedID int64
 	if err := tx.QueryRow(ctx,
-		`SELECT id FROM topics WHERE id = ? AND status = 'active'`,
+		`SELECT id FROM visible_topics WHERE id = ? AND status = 'active'`,
 		topicID).Scan(&lockedID); err != nil {
 		if errors.Is(err, db.ErrNoRows) {
 			return 0, nil
@@ -907,7 +907,7 @@ func (m *TopicManager) PreviewTopic(ctx context.Context, name, prompt string, lo
 	var totalRecent int
 	if err := m.db.QueryRow(ctx, `
 		SELECT count(*)
-		FROM articles a
+		FROM visible_articles a
 		JOIN feeds f ON f.id = a.feed_id
 		WHERE a.published_at >= ?
 		  AND f.kind != 'manual'`,
@@ -969,7 +969,7 @@ func (m *TopicManager) PreviewTopic(ctx context.Context, name, prompt string, lo
 				rows, err := m.db.Query(ctx, `
 					SELECT a.id, a.title, coalesce(f.title, ''), a.url,
 					       coalesce(a.content_text, ''), coalesce(a.extracted_text, ''), a.published_at
-					FROM articles a
+					FROM visible_articles a
 					JOIN feeds f ON f.id = a.feed_id
 					WHERE a.id IN (SELECT value FROM json_each(?))
 					  AND f.kind != 'manual'`,
@@ -1015,7 +1015,7 @@ func (m *TopicManager) PreviewTopic(ctx context.Context, name, prompt string, lo
 		rows, err := m.db.Query(ctx, `
 			SELECT a.id, a.title, coalesce(f.title, ''), a.url,
 			       coalesce(a.content_text, ''), coalesce(a.extracted_text, ''), a.published_at
-			FROM articles a
+			FROM visible_articles a
 			JOIN feeds f ON f.id = a.feed_id
 			WHERE a.published_at >= ?
 			  AND f.kind != 'manual'

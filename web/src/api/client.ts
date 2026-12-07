@@ -165,7 +165,21 @@ export interface TopicPatch {
   prompt?: string
 }
 
+export interface IgnoreRule {
+  id: number
+  phrase: string
+  feed_id?: number
+  article_id?: number
+  title?: string
+}
+
 export const apiClient = {
+  getIgnoreRules: () => request<IgnoreRule[]>('/api/settings/ignore'),
+  addIgnoreRule: (rule: { phrase: string; feed_id: number } | { article_id: number }) =>
+    jsonRequest<IgnoreRule[]>('/api/settings/ignore', 'POST', rule),
+  removeIgnoreRule: (id: number) =>
+    request<IgnoreRule[]>(`/api/settings/ignore/${id}`, { method: 'DELETE' }),
+
   getAuthStatus(): Promise<AuthStatus> {
     return request<AuthStatus>('/api/auth/status')
   },

@@ -188,7 +188,7 @@ func (s *CoverageService) clusterTarget(ctx context.Context, clusterID int64) (c
 		SELECT COALESCE(embedding_model, ''), centroid,
 			COALESCE(centroid_dims, 0), first_published_at, headline,
 			COALESCE(overview_md, '')
-		FROM story_clusters
+		FROM visible_story_clusters
 		WHERE id = ?`, clusterID).Scan(
 		&storedModel, &centroidBlob, &centroidDims, db.ScanTime(&firstPublished),
 		&headline, &overviewMD)
@@ -207,7 +207,7 @@ func (s *CoverageService) clusterTarget(ctx context.Context, clusterID int64) (c
 
 	rows, err := s.db.Query(ctx, `
 		SELECT sca.article_id, e.embedding
-		FROM story_cluster_articles sca
+		FROM visible_story_cluster_articles sca
 		LEFT JOIN article_embeddings e
 			ON e.article_id = sca.article_id AND e.model = ?
 		WHERE sca.cluster_id = ?
@@ -267,7 +267,7 @@ func (s *CoverageService) articleTarget(ctx context.Context, articleID int64) (c
 	err := s.db.QueryRow(ctx, `
 		SELECT title, COALESCE(content_text, ''), COALESCE(extracted_text, ''),
 			published_at
-		FROM articles
+		FROM visible_articles
 		WHERE id = ?`, articleID).Scan(
 		&title, &contentText, &extractedText, db.ScanTime(&publishedAt))
 	if errors.Is(err, db.ErrNoRows) {
@@ -328,9 +328,9 @@ func (s *CoverageService) articleTarget(ctx context.Context, articleID int64) (c
 func (s *CoverageService) clusterSiblings(ctx context.Context, articleID int64) ([]int64, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT article_id
-		FROM story_cluster_articles
+		FROM visible_story_cluster_articles
 		WHERE cluster_id = (
-			SELECT cluster_id FROM story_cluster_articles WHERE article_id = ?
+			SELECT cluster_id FROM visible_story_cluster_articles WHERE article_id = ?
 		)`, articleID)
 	if err != nil {
 		return nil, fmt.Errorf("load cluster siblings for article %d: %w", articleID, err)
@@ -437,9 +437,9 @@ func (s *CoverageService) neighborHits(ctx context.Context, target coverageTarge
 		SELECT a.id, COALESCE(sca.cluster_id, 0), a.title, a.url, COALESCE(f.title, ''),
 			substr(COALESCE(NULLIF(trim(a.content_text), ''), trim(a.extracted_text), ''), 1, 360),
 			a.published_at, a.is_read
-		FROM articles a
+		FROM visible_articles a
 		JOIN feeds f ON f.id = a.feed_id
-		LEFT JOIN story_cluster_articles sca ON sca.article_id = a.id
+		LEFT JOIN visible_story_cluster_articles sca ON sca.article_id = a.id
 		WHERE a.id IN (SELECT value FROM json_each(?))`,
 		db.JSONInt64s(matchedIDs))
 	if err != nil {
@@ -560,16 +560,16 @@ func (s *CoverageService) loadCoverageClusters(ctx context.Context, clusterIDs [
 	rows, err := s.db.Query(ctx, `
 		SELECT sc.id, sc.headline, sc.last_published_at,
 			(SELECT count(DISTINCT a.feed_id)
-			 FROM story_cluster_articles sca
-			 JOIN articles a ON a.id = sca.article_id
+			 FROM visible_story_cluster_articles sca
+			 JOIN visible_articles a ON a.id = sca.article_id
 			 WHERE sca.cluster_id = sc.id),
 			NOT EXISTS (
 				SELECT 1
-				FROM story_cluster_articles sca
-				JOIN articles a ON a.id = sca.article_id
+				FROM visible_story_cluster_articles sca
+				JOIN visible_articles a ON a.id = sca.article_id
 				WHERE sca.cluster_id = sc.id AND NOT a.is_read
 			)
-		FROM story_clusters sc
+		FROM visible_story_clusters sc
 		WHERE sc.id IN (SELECT value FROM json_each(?))`, db.JSONInt64s(clusterIDs))
 	if err != nil {
 		return nil, fmt.Errorf("load previous coverage clusters: %w", err)
@@ -725,7 +725,7 @@ func (s *CoverageService) embeddedCoveragePct(ctx context.Context) (int, error) 
 	var total, embedded int64
 	err := s.db.QueryRow(ctx, `
 		SELECT
-			(SELECT count(*) FROM articles),
+			(SELECT count(*) FROM visible_articles),
 			(SELECT count(DISTINCT article_id) FROM article_embeddings WHERE model = ?)`,
 		s.embedModel).Scan(&total, &embedded)
 	if err != nil {

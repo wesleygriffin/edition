@@ -174,6 +174,13 @@ func (p *Poller) PollFeedNow(ctx context.Context, feedID int64) error {
 			return err
 		}
 		if inserted {
+			var ignored bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM ignored_articles WHERE id=?)", article.id).Scan(&ignored); err != nil {
+				return err
+			}
+			if ignored {
+				continue
+			}
 			newArticles = append(newArticles, article)
 		}
 	}

@@ -84,7 +84,7 @@ func (s *MutationService) SetClusterRead(ctx context.Context, clusterID int64, i
 		SET is_read = ?,
 			read_at = ?,
 			state_updated_at = ?
-		WHERE id IN (SELECT article_id FROM story_cluster_articles WHERE cluster_id = ?)
+		WHERE id IN (SELECT article_id FROM visible_story_cluster_articles WHERE cluster_id = ?)
 		RETURNING id`, isRead, readAt, now, clusterID)
 	if err != nil {
 		return nil, fmt.Errorf("set cluster %d read=%t: %w", clusterID, isRead, err)
@@ -160,11 +160,11 @@ func (s *MutationService) markStreamRead(ctx context.Context, scope string, scop
 				WHERE direct_topic.article_id = articles.id AND direct_topic.topic_id = ?
 			)
 			OR EXISTS (
-				SELECT 1 FROM story_cluster_articles member_cluster
+				SELECT 1 FROM visible_story_cluster_articles member_cluster
 				WHERE member_cluster.article_id = articles.id
 				  AND EXISTS (
 					SELECT 1
-					FROM story_cluster_articles tagged
+					FROM visible_story_cluster_articles tagged
 					JOIN article_topics tagged_topic ON tagged_topic.article_id = tagged.article_id
 					WHERE tagged.cluster_id = member_cluster.cluster_id
 					  AND tagged_topic.topic_id = ?
@@ -188,6 +188,7 @@ func (s *MutationService) markStreamRead(ctx context.Context, scope string, scop
 			read_at = ?,
 			state_updated_at = ?
 		WHERE is_read = false
+		  AND articles.id NOT IN (SELECT id FROM ignored_articles)
 		  AND articles.feed_id NOT IN (SELECT id FROM feeds WHERE kind = 'manual')
 		  `+cutoff+`
 		  AND `+predicate+`
@@ -400,13 +401,13 @@ func (s *MutationService) targetIsDimmed(ctx context.Context, targetType string,
 			       ), false)
 			    OR EXISTS (
 			           SELECT 1
-			           FROM story_cluster_articles sca
+			           FROM visible_story_cluster_articles sca
 			           JOIN article_scores score ON score.article_id = sca.article_id
 			           WHERE sca.cluster_id = ? AND score.is_dimmed
 			       )
 			    OR EXISTS (
 			           SELECT 1
-			           FROM story_cluster_articles sca
+			           FROM visible_story_cluster_articles sca
 			           JOIN feedback member_feedback
 			             ON member_feedback.target_type = 'article'
 			            AND member_feedback.target_id = sca.article_id

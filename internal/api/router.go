@@ -134,6 +134,9 @@ func NewRouter(deps RouterDeps) http.Handler {
 	mux.Handle("POST /api/editions/refresh", auth.RequireAuth(http.HandlerFunc(h.refreshEdition)))
 	mux.Handle("GET /api/clusters/{id}/previous-coverage", auth.RequireAuth(http.HandlerFunc(h.clusterPreviousCoverage)))
 	mux.Handle("GET /api/articles/{id}/previous-coverage", auth.RequireAuth(http.HandlerFunc(h.articlePreviousCoverage)))
+	for _, pattern := range []string{"GET /api/settings/ignore", "POST /api/settings/ignore", "DELETE /api/settings/ignore/{id}"} {
+		mux.Handle(pattern, auth.RequireAuth(http.HandlerFunc(h.ignoreRules)))
+	}
 	mux.Handle("GET /api/settings/prompts", auth.RequireAuth(http.HandlerFunc(h.listPrompts)))
 	mux.Handle("PUT /api/settings/prompts/{key}", auth.RequireAuth(http.HandlerFunc(h.updatePrompt)))
 	mux.Handle("DELETE /api/settings/prompts/{key}", auth.RequireAuth(http.HandlerFunc(h.resetPrompt)))

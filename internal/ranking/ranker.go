@@ -160,7 +160,7 @@ func (r *Ranker) loadTargets(ctx context.Context) ([]rankArticleState, error) {
 	cutoff := db.FormatTime(time.Now().UTC().Add(-rankRecentWindow))
 	rows, err := r.db.Query(ctx, `
 		SELECT id, feed_id, published_at
-		FROM articles
+		FROM visible_articles
 		WHERE NOT is_read
 		  AND feed_id NOT IN (SELECT id FROM feeds WHERE kind = 'manual')
 		  AND published_at >= ?`, cutoff)
@@ -186,8 +186,8 @@ func (r *Ranker) loadTargets(ctx context.Context) ([]rankArticleState, error) {
 func (r *Ranker) loadClusterContext(ctx context.Context, articleIDs []int64) (map[int64]int64, map[int64]int, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT sca.article_id, sca.cluster_id, sc.distinct_feed_count
-		FROM story_cluster_articles sca
-		JOIN story_clusters sc ON sc.id = sca.cluster_id
+		FROM visible_story_cluster_articles sca
+		JOIN visible_story_clusters sc ON sc.id = sca.cluster_id
 		WHERE sca.article_id IN (SELECT value FROM json_each(?))`, db.JSONInt64s(articleIDs))
 	if err != nil {
 		return nil, nil, fmt.Errorf("rank: load cluster membership: %w", err)
@@ -321,7 +321,7 @@ func (r *Ranker) loadFeedbackSources(ctx context.Context) ([]rankFeedbackSource,
 		FROM feedback f
 		JOIN article_embeddings ae
 		  ON ae.article_id = f.target_id AND ae.model = ?
-		WHERE f.target_type = 'article'`, r.embedModel)
+		WHERE f.target_type = 'article' AND f.target_id NOT IN (SELECT id FROM ignored_articles)`, r.embedModel)
 	if err != nil {
 		return nil, fmt.Errorf("rank: load article feedback vectors: %w", err)
 	}
@@ -348,7 +348,7 @@ func (r *Ranker) loadFeedbackSources(ctx context.Context) ([]rankFeedbackSource,
 	rows, err = r.db.Query(ctx, `
 		SELECT f.value, f.created_at, sc.centroid
 		FROM feedback f
-		JOIN story_clusters sc ON sc.id = f.target_id
+		JOIN visible_story_clusters sc ON sc.id = f.target_id
 		WHERE f.target_type = 'cluster'
 		  AND sc.embedding_model = ?
 		  AND sc.centroid IS NOT NULL`, r.embedModel)

@@ -34,6 +34,36 @@ func (s *StreamService) GetSync(ctx context.Context, since *time.Time, limit int
 	// while the snapshot runs has updated_at >= serverTime and will be picked
 	// up cleanly on the next delta sync.
 	serverTime := time.Now().UTC()
+	// A rule can remove previously synced articles or split a cached cluster.
+	// Replace the snapshot on the next sync, keeping queued offline actions.
+	var changed string
+	if err := s.db.QueryRow(ctx, "SELECT coalesce(max(updated_at),'') FROM app_settings WHERE key='ignore_changed'").Scan(&changed); err != nil {
+		return nil, err
+	}
+	var ignoredIDs *[]int64
+	if changed != "" && (since == nil || changed >= db.FormatTime(*since)) {
+		since = nil
+		ids := []int64{}
+		rows, err := s.db.Query(ctx, "SELECT id FROM ignored_articles")
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			ids = append(ids, id)
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		ignoredIDs = &ids
+	}
 
 	sidebar, err := s.GetSidebar(ctx)
 	if err != nil {
@@ -111,6 +141,7 @@ func (s *StreamService) GetSync(ctx context.Context, since *time.Time, limit int
 
 	return &model.SyncSnapshot{
 		ServerTime:       serverTime,
+		IgnoredIDs:       ignoredIDs,
 		Full:             since == nil,
 		Sidebar:          sidebar,
 		LatestEdition:    latestEdition,
@@ -125,12 +156,12 @@ func (s *StreamService) GetSync(ctx context.Context, since *time.Time, limit int
 func (s *StreamService) loadSyncActiveClusterIDs(ctx context.Context) ([]int64, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT sc.id
-		FROM story_clusters sc
+		FROM visible_story_clusters sc
 		WHERE sc.last_published_at >= ?
 		   OR EXISTS (
 				SELECT 1
-				FROM story_cluster_articles sca
-				JOIN articles a ON a.id = sca.article_id
+				FROM visible_story_cluster_articles sca
+				JOIN visible_articles a ON a.id = sca.article_id
 				WHERE sca.cluster_id = sc.id AND (NOT a.is_read OR a.is_saved)
 		   )
 		ORDER BY sc.last_published_at DESC, sc.id DESC
@@ -162,7 +193,7 @@ func (s *StreamService) loadSyncChangedClusterIDs(ctx context.Context, since tim
 	sinceText := db.FormatTime(since)
 	rows, err := s.db.Query(ctx, `
 		SELECT sc.id
-		FROM story_clusters sc
+		FROM visible_story_clusters sc
 		LEFT JOIN feedback fb ON fb.target_type = 'cluster' AND fb.target_id = sc.id
 		WHERE sc.id IN (SELECT value FROM json_each(?))
 		  AND (
@@ -170,8 +201,8 @@ func (s *StreamService) loadSyncChangedClusterIDs(ctx context.Context, since tim
 				OR COALESCE(fb.updated_at >= ?, false)
 				OR EXISTS (
 					SELECT 1
-					FROM story_cluster_articles sca
-					JOIN articles a ON a.id = sca.article_id
+					FROM visible_story_cluster_articles sca
+					JOIN visible_articles a ON a.id = sca.article_id
 					LEFT JOIN article_scores s ON s.article_id = a.id
 					LEFT JOIN feedback afb ON afb.target_type = 'article' AND afb.target_id = a.id
 					WHERE sca.cluster_id = sc.id
@@ -224,7 +255,7 @@ func (s *StreamService) loadSyncClusters(ctx context.Context, clusterIDs []int64
 	rows, err := s.db.Query(ctx, `
 		SELECT sc.id, sc.headline, COALESCE(sc.overview_html, ''),
 		       sc.last_published_at, sc.updated_at, COALESCE(fb.value, 0)
-		FROM story_clusters sc
+		FROM visible_story_clusters sc
 		LEFT JOIN feedback fb ON fb.target_type = 'cluster' AND fb.target_id = sc.id
 		WHERE sc.id IN (SELECT value FROM json_each(?))
 		ORDER BY sc.last_published_at DESC, sc.id DESC`, db.JSONInt64s(clusterIDs))
@@ -259,8 +290,8 @@ func (s *StreamService) loadSyncClusters(ctx context.Context, clusterIDs []int64
 		       COALESCE(fb.value, s.affinity_score, 0),
 		       COALESCE(s.is_dimmed, false) OR COALESCE(fb.value = -1, false),
 		       MAX(length(COALESCE(a.content_text, '')), length(COALESCE(a.extracted_text, '')))
-		FROM story_cluster_articles sca
-		JOIN articles a ON a.id = sca.article_id
+		FROM visible_story_cluster_articles sca
+		JOIN visible_articles a ON a.id = sca.article_id
 		LEFT JOIN article_scores s ON s.article_id = a.id
 		LEFT JOIN feedback fb ON fb.target_type = 'article' AND fb.target_id = a.id
 		WHERE sca.cluster_id IN (SELECT value FROM json_each(?))
@@ -368,11 +399,11 @@ func (s *StreamService) loadFullSyncArticleIDs(ctx context.Context, limit int, c
 	// every active story).
 	rows, err := s.db.Query(ctx, `
 		WITH saved_ids AS (
-			SELECT id FROM articles WHERE is_saved = true
+			SELECT id FROM visible_articles WHERE is_saved = true
 		),
 		recent_ids AS (
 			SELECT id
-			FROM articles
+			FROM visible_articles
 			WHERE published_at >= ?
 			  AND feed_id NOT IN (SELECT id FROM feeds WHERE kind = 'manual')
 			ORDER BY is_read ASC, published_at DESC, id DESC
@@ -407,7 +438,7 @@ func (s *StreamService) loadDeltaSyncArticleIDs(ctx context.Context, since time.
 	rows, err := s.db.Query(ctx, `
 		WITH changed_ids AS (
 			SELECT a.id
-			FROM articles a
+			FROM visible_articles a
 			LEFT JOIN article_scores s ON s.article_id = a.id
 			LEFT JOIN feedback fb ON fb.target_type = 'article' AND fb.target_id = a.id
 			WHERE a.state_updated_at >= ?

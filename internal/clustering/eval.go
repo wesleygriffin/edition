@@ -213,7 +213,7 @@ func evalLoadArticles(ctx context.Context, d *db.DB, days, maxArticles int) ([]e
 	rows, err := d.Query(ctx, `
 		SELECT id, feed_id, title, url, published_at,
 		       COALESCE(extracted_text, ''), COALESCE(content_text, '')
-		FROM articles
+		FROM visible_articles
 		WHERE published_at >= ?
 		ORDER BY published_at DESC, id DESC
 		LIMIT ?`, db.FormatTime(cutoff), limit)

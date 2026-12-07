@@ -47,29 +47,29 @@ SELECT b.id, b.edition_id, b.topic_id, b.topic_name, b.topic_slug, b.topic_sourc
 	COALESCE((
 		(
 			SELECT count(*)
-			FROM story_clusters sc
+			FROM visible_story_clusters sc
 			WHERE EXISTS (
 				SELECT 1
-				FROM story_cluster_articles sca
-				JOIN articles a ON a.id = sca.article_id
+				FROM visible_story_cluster_articles sca
+				JOIN visible_articles a ON a.id = sca.article_id
 				WHERE sca.cluster_id = sc.id AND NOT a.is_read
 			)
 			AND EXISTS (
 				SELECT 1
-				FROM story_cluster_articles sca
+				FROM visible_story_cluster_articles sca
 				JOIN article_topics at ON at.article_id = sca.article_id
 				WHERE sca.cluster_id = sc.id AND at.topic_id = t.id
 			)
 		) + (
 			SELECT count(*)
-			FROM articles a
+			FROM visible_articles a
 			WHERE NOT a.is_read
-				AND NOT EXISTS (SELECT 1 FROM story_cluster_articles sca WHERE sca.article_id = a.id)
+				AND NOT EXISTS (SELECT 1 FROM visible_story_cluster_articles sca WHERE sca.article_id = a.id)
 				AND EXISTS (SELECT 1 FROM article_topics at WHERE at.article_id = a.id AND at.topic_id = t.id)
 		)
 	), 0) AS unread_count
 FROM edition_topic_briefs b
-LEFT JOIN topics t ON t.id = b.topic_id AND t.status = 'active'
+LEFT JOIN visible_topics t ON t.id = b.topic_id AND t.status = 'active'
 LEFT JOIN feedback fb ON fb.target_type = 'topic' AND fb.target_id = t.id
 WHERE b.edition_id = ?
 ORDER BY b.sort_order, b.id`
